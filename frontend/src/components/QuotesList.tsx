@@ -17,6 +17,9 @@ import { ExportDropdown } from './ExportDropdown';
 import type { ExportDataOptions } from '../services/exportService';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
 
 interface QuotesListProps {
   quotes: Quote[];
@@ -36,6 +39,7 @@ export const QuotesList: React.FC<QuotesListProps> = ({
   onDeleteQuote,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
   const [showModal, setShowModal] = useState(false);
   const [viewingQuote, setViewingQuote] = useState<Quote | null>(null);
 
@@ -161,12 +165,15 @@ export const QuotesList: React.FC<QuotesListProps> = ({
   };
 
   const term = (searchTerm || '').toLowerCase();
-  const filteredQuotes = quotes.filter(
-    (q) =>
+  const filteredQuotes = quotes.filter((q) => {
+    const matchesSearch =
       (q.quoteNumber || '').toLowerCase().includes(term) ||
       (q.clientCompany || '').toLowerCase().includes(term) ||
-      (q.clientName || '').toLowerCase().includes(term)
-  );
+      (q.clientName || '').toLowerCase().includes(term);
+
+    const matchesDate = isDateInRange(q.issueDate || q.createdAt, dateFilter.startDate, dateFilter.endDate);
+    return matchesSearch && matchesDate;
+  });
 
   const formatAmount = (num: number, code?: string) => {
     const symbol = code ? getCurrencySymbol(code) : currencySymbol;
@@ -241,6 +248,9 @@ export const QuotesList: React.FC<QuotesListProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
 
       {/* Search Bar */}
       <div className="card" style={{ padding: '1rem' }}>

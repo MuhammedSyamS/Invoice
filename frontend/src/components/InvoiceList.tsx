@@ -14,7 +14,12 @@ import {
   FileText,
   CreditCard,
   Filter,
+  Clock,
 } from 'lucide-react';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
+import { PaymentAgingModal } from './PaymentAgingModal';
 
 interface InvoiceListProps {
   invoices: Invoice[];
@@ -43,6 +48,8 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
+  const [showAgingModal, setShowAgingModal] = useState(false);
 
   const filteredInvoices = invoices.filter((inv) => {
     const term = (searchTerm || '').toLowerCase();
@@ -66,7 +73,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
       }
     }
 
-    return matchesSearch && matchesStatus && matchesCategory;
+    const matchesDate = isDateInRange(inv.issueDate, dateFilter.startDate, dateFilter.endDate);
+
+    return matchesSearch && matchesStatus && matchesCategory && matchesDate;
   });
 
   const getExportData = (): ExportDataOptions => {
@@ -140,7 +149,16 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setShowAgingModal(true)}
+            className="btn btn-warning"
+            style={{ fontWeight: 700 }}
+          >
+            <Clock size={15} />
+            <span>Aging Report</span>
+          </button>
           <ExportDropdown
             getData={getExportData}
             label="Export Data"
@@ -152,6 +170,9 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
 
       {/* Filter Tabs & Search Bar */}
       <div className="card" style={{ padding: '1rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -444,6 +465,16 @@ export const InvoiceList: React.FC<InvoiceListProps> = ({
           ))
         )}
       </div>
+
+      {/* Payment Aging Report Modal */}
+      {showAgingModal && (
+        <PaymentAgingModal
+          invoices={invoices}
+          currencySymbol={getCurrencySymbol('INR')}
+          onClose={() => setShowAgingModal(false)}
+          onViewInvoice={onViewInvoice}
+        />
+      )}
     </div>
   );
 };

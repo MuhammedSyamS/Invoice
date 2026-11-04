@@ -10,6 +10,8 @@ import { Setting } from '../models/Setting.js';
 import { User } from '../models/User.js';
 import { Quote } from '../models/Quote.js';
 import { Recurring } from '../models/Recurring.js';
+import { Department } from '../models/Department.js';
+import { Debt } from '../models/Debt.js';
 import { recordAudit } from '../middleware/dataProtection.js';
 
 const router = express.Router();
@@ -20,7 +22,7 @@ router.get('/', async (req, res) => {
     const includeDeleted = req.query.includeDeleted === 'true';
     const filter = includeDeleted ? {} : { isDeleted: { $ne: true } };
 
-    const [invoices, bills, clients, products, categories, payments, expenses, settings, users, quotes, recurring] = await Promise.all([
+    const [invoices, bills, clients, products, categories, payments, expenses, settings, users, quotes, recurring, departments, debts] = await Promise.all([
       Invoice.find(filter).sort({ createdAt: -1 }),
       Bill.find(filter).sort({ createdAt: -1 }),
       Client.find(filter).sort({ name: 1 }),
@@ -32,6 +34,8 @@ router.get('/', async (req, res) => {
       User.find(filter).select('-password').sort({ createdAt: -1 }),
       Quote.find(filter).sort({ createdAt: -1 }),
       Recurring.find(filter).sort({ createdAt: -1 }),
+      Department.find(filter).sort({ name: 1 }),
+      Debt.find(filter).sort({ issueDate: -1 }),
     ]);
 
     res.json({
@@ -48,6 +52,8 @@ router.get('/', async (req, res) => {
         users,
         quotes,
         recurring,
+        departments,
+        debts,
       },
     });
   } catch (err) {
@@ -58,9 +64,21 @@ router.get('/', async (req, res) => {
 // POST bulk sync frontend data into MongoDB (non-destructive upsert)
 router.post('/seed', async (req, res) => {
   try {
-    const { invoices, bills, clients, products, categories, payments, expenses, settings, quotes, recurring } = req.body;
+    const { invoices, bills, clients, products, categories, payments, expenses, settings, quotes, recurring, departments, debts } = req.body;
 
     const operations = [];
+
+    if (Array.isArray(departments) && departments.length > 0) {
+      operations.push(
+        ...departments.map((dept) =>
+          Department.findOneAndUpdate(
+            { id: dept.id },
+            { $set: { ...dept, isDeleted: false } },
+            { upsert: true, new: true }
+          )
+        )
+      );
+    }
 
     if (Array.isArray(invoices) && invoices.length > 0) {
       operations.push(
@@ -130,6 +148,14 @@ router.post('/seed', async (req, res) => {
       operations.push(
         ...recurring.map((r) =>
           Recurring.findOneAndUpdate({ id: r.id }, { $set: { ...r, isDeleted: false } }, { upsert: true, new: true })
+        )
+      );
+    }
+
+    if (Array.isArray(debts) && debts.length > 0) {
+      operations.push(
+        ...debts.map((d) =>
+          Debt.findOneAndUpdate({ id: d.id }, { $set: { ...d, isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }

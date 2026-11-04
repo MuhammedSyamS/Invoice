@@ -13,6 +13,9 @@ import {
   Receipt,
   CreditCard,
 } from 'lucide-react';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
 
 interface BillListProps {
   bills: Bill[];
@@ -35,6 +38,7 @@ export const BillList: React.FC<BillListProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
 
   const filteredBills = bills.filter((bill) => {
     const term = (searchTerm || '').toLowerCase();
@@ -44,7 +48,8 @@ export const BillList: React.FC<BillListProps> = ({
       (bill.customerCompany ? bill.customerCompany.toLowerCase().includes(term) : false);
 
     const matchesStatus = statusFilter === 'all' || bill.paymentStatus === statusFilter;
-    return matchesSearch && matchesStatus;
+    const matchesDate = isDateInRange(bill.billDate, dateFilter.startDate, dateFilter.endDate);
+    return matchesSearch && matchesStatus && matchesDate;
   });
 
   const getStatusCount = (st: string) => {
@@ -113,6 +118,9 @@ export const BillList: React.FC<BillListProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
 
       {/* Filter and Search Bar */}
       <div className="card" style={{ padding: '0.85rem' }}>

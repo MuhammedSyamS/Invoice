@@ -29,6 +29,8 @@ export interface Category {
   sortOrder?: number;
   status: 'active' | 'archived';
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
   updatedAt?: string;
 }
 
@@ -59,6 +61,8 @@ export interface Client {
   taxId: string; // GSTIN / PAN / Tax ID
   panNumber?: string;
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
   notes?: string;
 }
 
@@ -78,6 +82,8 @@ export interface Product {
   categoryName?: string;
   status: 'active' | 'archived';
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
 }
 
 // ----------------------------------------------------------------------------
@@ -100,6 +106,8 @@ export interface Payment {
   isAdvance?: boolean; // Flag identifying initial advance receipt
   recordedBy?: string;
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
 }
 
 // ----------------------------------------------------------------------------
@@ -145,6 +153,8 @@ export interface Invoice {
   paidAt?: string;
   paymentMethod?: string;
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
 
   // Invoice-specific Sender & Company Details (Editable in Invoice Editor)
   companyName?: string;
@@ -224,6 +234,8 @@ export interface Bill {
   notes: string;
   currency: string;
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
 
   // Business Details Override
   companyName?: string;
@@ -260,6 +272,8 @@ export interface Quote {
   currency: string;
   convertedInvoiceId?: string;
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
   lastModifiedBy?: string;
   lastModifiedAt?: string;
 }
@@ -299,6 +313,17 @@ export interface Expense {
   notes?: string;
   status: 'paid' | 'pending';
   createdAt: string;
+  departmentId?: string;
+  departmentName?: string;
+  approvalStatus?: 'pending' | 'approved' | 'rejected';
+  approvedBy?: string;
+  approvedAt?: string;
+  allocations?: {
+    departmentId: string;
+    departmentName: string;
+    amount: number;
+    percentage: number;
+  }[];
   createdBy?: string; // Who added it
   lastModifiedBy?: string; // Who edited it
   lastModifiedAt?: string; // When edited (timestamp)
@@ -314,6 +339,8 @@ export interface AuthUser {
   approvedAt?: string;
   rejectedReason?: string;
   avatar?: string;
+  departmentId?: string;
+  departmentName?: string;
 }
 
 // ----------------------------------------------------------------------------
@@ -352,6 +379,9 @@ export interface TeamMember {
   role: 'Owner' | 'Admin' | 'Accountant' | 'Viewer';
   status: 'active' | 'invited' | 'pending' | 'approved' | 'rejected';
   joinedDate: string;
+  departmentId?: string;
+  departmentName?: string;
+  departmentRole?: string;
   approvedBy?: string;
   approvedAt?: string;
   rejectedReason?: string;

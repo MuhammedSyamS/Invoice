@@ -44,6 +44,8 @@ const billSchema = new mongoose.Schema(
     balanceDue: { type: Number, default: 0 },
     categoryId: { type: String, index: true },
     categoryName: { type: String },
+    departmentId: { type: String, default: null, index: true },
+    departmentName: { type: String, default: '' },
     paymentStatus: {
       type: String,
       enum: ['paid', 'partially_paid', 'unpaid', 'cancelled'],

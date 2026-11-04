@@ -129,8 +129,15 @@ router.post('/login', async (req, res, next) => {
       return res.status(404).json({ success: false, error: 'No account found with this email address. Please check your email or create an account.' });
     }
 
-    if (user.password !== password) {
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
       return res.status(401).json({ success: false, error: 'Incorrect password entered. Please check your password and try again.' });
+    }
+
+    // Zero-downtime auto-upgrade: if this existing client account still has a legacy plain password,
+    // hash it in MongoDB on successful login without disturbing any user data!
+    if (!user.isPasswordHashed()) {
+      user.password = password; // pre-save hook will hash it with bcrypt
     }
 
     // Check approval status
@@ -231,6 +238,38 @@ router.patch('/:id/reject', async (req, res, next) => {
         status: user.status,
         rejectedReason: user.rejectedReason,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/users/:id/password - Safely change password with old password verification & bcrypt hashing
+router.put('/:id/password', async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'New password must be at least 6 characters long.' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, error: 'User not found in database.' });
+    }
+
+    if (currentPassword) {
+      const isMatch = await user.comparePassword(currentPassword);
+      if (!isMatch) {
+        return res.status(401).json({ success: false, error: 'Current password is incorrect.' });
+      }
+    }
+
+    user.password = newPassword; // Pre-save hook hashes with bcrypt automatically
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Password updated and securely hashed with bcrypt successfully.',
     });
   } catch (err) {
     next(err);

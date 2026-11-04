@@ -20,6 +20,15 @@ import {
   User,
   HelpCircle,
 } from 'lucide-react';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import {
+  buildDateFilterState,
+  getPreviousPeriod,
+  isDateInRange,
+  calculatePeriodComparison,
+} from '../utils/dateFilterUtils';
+import { PaymentAgingModal } from './PaymentAgingModal';
 import {
   AreaChart,
   Area,
@@ -65,24 +74,49 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onNavigateTab,
   currencySymbol,
 }) => {
+  // Date filter state
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
+  const [showAgingModal, setShowAgingModal] = useState(false);
+
   // Modal State for Deep-dive Financial Breakdown
   const [activeMetricModal, setActiveMetricModal] = useState<MetricModalType>(null);
   const [modalSearch, setModalSearch] = useState<string>('');
   const [modalFilter, setModalFilter] = useState<string>('all');
 
-  // Real Financial Calculations
+  // Filtered collections according to Universal Date Filter
+  const periodInvoices = useMemo(() => {
+    if (dateFilter.option === 'all') return invoices;
+    return invoices.filter((inv) => isDateInRange(inv.issueDate, dateFilter.startDate, dateFilter.endDate));
+  }, [invoices, dateFilter]);
+
+  const periodBills = useMemo(() => {
+    if (dateFilter.option === 'all') return bills;
+    return bills.filter((b) => isDateInRange(b.billDate, dateFilter.startDate, dateFilter.endDate));
+  }, [bills, dateFilter]);
+
+  const periodPayments = useMemo(() => {
+    if (dateFilter.option === 'all') return payments;
+    return payments.filter((p) => isDateInRange(p.paymentDate, dateFilter.startDate, dateFilter.endDate));
+  }, [payments, dateFilter]);
+
+  const periodExpenses = useMemo(() => {
+    if (dateFilter.option === 'all') return expenses || [];
+    return (expenses || []).filter((e) => isDateInRange(e.date, dateFilter.startDate, dateFilter.endDate));
+  }, [expenses, dateFilter]);
+
+  // Real Financial Calculations over active period
   const totalRevenueCollected = useMemo(() => {
-    return payments.reduce((sum, p) => sum + (p.amount || 0), 0);
-  }, [payments]);
+    return periodPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  }, [periodPayments]);
 
   // Unpaid Invoices (outstanding receivables)
   const unpaidInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
+    return periodInvoices.filter((inv) => {
       if (inv.status === 'cancelled' || inv.status === 'paid') return false;
       const bal = inv.balanceDue !== undefined ? inv.balanceDue : inv.total;
       return bal > 0;
     });
-  }, [invoices]);
+  }, [periodInvoices]);
 
   const invoiceOutstanding = useMemo(() => {
     return unpaidInvoices.reduce((sum, inv) => {
@@ -93,12 +127,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   // Unpaid Bills (outstanding receivables/payables)
   const unpaidBills = useMemo(() => {
-    return bills.filter((b) => {
+    return periodBills.filter((b) => {
       if (b.paymentStatus === 'cancelled' || b.paymentStatus === 'paid') return false;
       const bal = b.balanceDue !== undefined ? b.balanceDue : b.total;
       return bal > 0;
     });
-  }, [bills]);
+  }, [periodBills]);
 
   const billOutstanding = useMemo(() => {
     return unpaidBills.reduce((sum, b) => {
@@ -110,10 +144,27 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const totalOutstanding = invoiceOutstanding + billOutstanding;
 
   // Expenses Calculations
-  const validExpenses = useMemo(() => expenses || [], [expenses]);
+  const validExpenses = useMemo(() => periodExpenses, [periodExpenses]);
   const totalExpenses = useMemo(() => {
     return validExpenses.reduce((sum, exp) => sum + (exp.amount || 0), 0);
   }, [validExpenses]);
+
+  // Financial Period Comparison vs Prior Period
+  const periodComparison = useMemo(() => {
+    if (dateFilter.option === 'all') return null;
+    const prevFilter = getPreviousPeriod(dateFilter);
+    const prevPayments = payments.filter((p) =>
+      isDateInRange(p.paymentDate, prevFilter.startDate, prevFilter.endDate)
+    );
+    const prevRev = prevPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+    const comparison = calculatePeriodComparison(totalRevenueCollected, prevRev);
+
+    return {
+      prevLabel: prevFilter.label,
+      previousRevenue: prevRev,
+      comparison,
+    };
+  }, [dateFilter, payments, totalRevenueCollected]);
 
   // Net Cash Flow (Collected Revenue minus Expenses)
   const netCashFlow = totalRevenueCollected - totalExpenses;
@@ -327,6 +378,70 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <span>Add Client</span>
           </button>
         </div>
+      </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
+
+      {/* Period Comparison & Payment Aging Shortcuts */}
+      <div className="card" style={{ padding: '0.65rem 0.85rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', fontSize: '0.8rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+          {periodComparison ? (
+            <>
+              <span style={{ color: 'var(--text-secondary)' }}>
+                Comparison vs <strong style={{ color: 'var(--text-primary)' }}>{periodComparison.prevLabel}</strong>:
+              </span>
+              <span
+                className="badge"
+                style={{
+                  backgroundColor:
+                    periodComparison.comparison.trend === 'up'
+                      ? 'rgba(16, 185, 129, 0.15)'
+                      : periodComparison.comparison.trend === 'down'
+                      ? 'rgba(239, 68, 68, 0.15)'
+                      : 'rgba(113, 113, 122, 0.15)',
+                  color:
+                    periodComparison.comparison.trend === 'up'
+                      ? '#10b981'
+                      : periodComparison.comparison.trend === 'down'
+                      ? '#ef4444'
+                      : '#a1a1aa',
+                  border:
+                    periodComparison.comparison.trend === 'up'
+                      ? '1px solid rgba(16, 185, 129, 0.3)'
+                      : periodComparison.comparison.trend === 'down'
+                      ? '1px solid rgba(239, 68, 68, 0.3)'
+                      : '1px solid rgba(113, 113, 122, 0.3)',
+                  fontWeight: 700,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  padding: '0.2rem 0.6rem',
+                  borderRadius: '9999px',
+                }}
+              >
+                {periodComparison.comparison.trend === 'up' ? '▲ +' : periodComparison.comparison.trend === 'down' ? '▼ ' : '• '}
+                {currencySymbol}
+                {Math.abs(periodComparison.comparison.difference).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {' '}({periodComparison.comparison.percentageChange}%)
+              </span>
+            </>
+          ) : (
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Displaying: <strong style={{ color: 'var(--primary-color, #6366f1)' }}>{dateFilter.label}</strong>
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowAgingModal(true)}
+          className="btn btn-warning btn-sm"
+          style={{ fontWeight: 700, gap: '0.4rem' }}
+        >
+          <Clock size={13} />
+          Payment Aging Report
+        </button>
       </div>
 
       {/* 4 Interactive Clickable Metric Cards */}
@@ -1740,6 +1855,16 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Payment Aging Report Modal */}
+      {showAgingModal && (
+        <PaymentAgingModal
+          invoices={invoices}
+          currencySymbol={currencySymbol}
+          onClose={() => setShowAgingModal(false)}
+          onViewInvoice={onViewInvoice}
+        />
       )}
     </div>
   );

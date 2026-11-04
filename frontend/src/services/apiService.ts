@@ -10,6 +10,8 @@ import type {
   Quote,
   RecurringTemplate,
 } from '../types/invoice';
+import type { Department } from '../types/department';
+import type { Debt } from '../types/debt';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
@@ -243,6 +245,71 @@ export const apiService = {
     safeFetch(`/api/expenses/${encodeURIComponent(id)}/restore`, {
       method: 'POST',
     }),
+  approveExpense: async (id: string, reason?: string) =>
+    safeFetch(`/api/expenses/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+  rejectExpense: async (id: string, reason: string) =>
+    safeFetch(`/api/expenses/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Departments
+  getDepartments: async (includeDeleted = false) =>
+    safeFetch(`/api/departments${includeDeleted ? '?includeDeleted=true' : ''}`),
+  getDepartment: async (id: string) => safeFetch(`/api/departments/${encodeURIComponent(id)}`),
+  saveDepartment: async (department: Department) =>
+    safeFetch('/api/departments', {
+      method: 'POST',
+      body: JSON.stringify(department),
+    }),
+  deleteDepartment: async (id: string, reason?: string) =>
+    safeFetch(`/api/departments/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason }),
+    }),
+  assignDepartmentMember: async (
+    departmentId: string,
+    payload: { userId?: string; userEmail?: string; action?: 'assign' | 'remove' }
+  ) =>
+    safeFetch(`/api/departments/${encodeURIComponent(departmentId)}/members`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // Debts
+  getDebts: async (params?: Record<string, any>) => {
+    const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+    return safeFetch(`/api/debts${qs}`);
+  },
+  getDebt: async (id: string) => safeFetch(`/api/debts/${encodeURIComponent(id)}`),
+  saveDebt: async (debt: Debt) =>
+    safeFetch('/api/debts', {
+      method: 'POST',
+      body: JSON.stringify(debt),
+    }),
+  recordDebtRepayment: async (
+    id: string,
+    payload: {
+      amount: number;
+      paymentDate: string;
+      paymentMethod: string;
+      referenceNumber?: string;
+      notes?: string;
+      recordedBy?: string;
+    }
+  ) =>
+    safeFetch(`/api/debts/${encodeURIComponent(id)}/repayments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteDebt: async (id: string, reason?: string) =>
+    safeFetch(`/api/debts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: JSON.stringify({ reason }),
+    }),
 
   // Settings
   getSettings: async () => safeFetch('/api/settings'),
@@ -316,6 +383,11 @@ export const apiService = {
   restoreUser: async (id: string) =>
     safeFetch(`/api/users/${encodeURIComponent(id)}/restore`, {
       method: 'POST',
+    }),
+  updateUserPassword: async (id: string, payload: { currentPassword?: string; newPassword: string }) =>
+    safeFetch(`/api/users/${encodeURIComponent(id)}/password`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
 
   // Enterprise Approvals & Destruction Two-Step Workflow

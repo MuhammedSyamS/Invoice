@@ -11,6 +11,9 @@ import {
   Receipt,
   FileText,
 } from 'lucide-react';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
 
 interface PaymentListProps {
   payments: Payment[];
@@ -31,17 +34,8 @@ export const PaymentList: React.FC<PaymentListProps> = ({
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
   const currencySymbol = getCurrencySymbol(settings.currency);
-
-  const totalCollected = payments.reduce((sum, p) => sum + p.amount, 0);
-
-  const totalOutstanding =
-    invoices
-      .filter((i) => i.status !== 'cancelled' && i.status !== 'paid')
-      .reduce((s, i) => s + (i.balanceDue !== undefined ? i.balanceDue : i.total), 0) +
-    bills
-      .filter((b) => b.paymentStatus !== 'cancelled' && b.paymentStatus !== 'paid')
-      .reduce((s, b) => s + b.balanceDue, 0);
 
   const filteredPayments = payments.filter((p) => {
     const term = (searchTerm || '').toLowerCase();
@@ -53,8 +47,19 @@ export const PaymentList: React.FC<PaymentListProps> = ({
       (p.referenceNumber || '').toLowerCase().includes(term);
 
     const matchesMethod = methodFilter === 'all' || p.paymentMethod === methodFilter;
-    return matchesSearch && matchesMethod;
+    const matchesDate = isDateInRange(p.paymentDate, dateFilter.startDate, dateFilter.endDate);
+    return matchesSearch && matchesMethod && matchesDate;
   });
+
+  const totalCollected = filteredPayments.reduce((sum, p) => sum + p.amount, 0);
+
+  const totalOutstanding =
+    invoices
+      .filter((i) => i.status !== 'cancelled' && i.status !== 'paid')
+      .reduce((s, i) => s + (i.balanceDue !== undefined ? i.balanceDue : i.total), 0) +
+    bills
+      .filter((b) => b.paymentStatus !== 'cancelled' && b.paymentStatus !== 'paid')
+      .reduce((s, b) => s + b.balanceDue, 0);
 
   const getExportData = (): ExportDataOptions => {
     const headers = ['Payment ID', 'Document Type', 'Document #', 'Customer', 'Amount', 'Date', 'Method', 'Reference #'];
@@ -109,6 +114,9 @@ export const PaymentList: React.FC<PaymentListProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
 
       {/* Metrics Banner */}
       <div className="grid-3">

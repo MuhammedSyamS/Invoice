@@ -19,11 +19,15 @@ import { SaaSBillingView } from './components/SaaSBillingView';
 import { QuotesList } from './components/QuotesList';
 import { SettingsView } from './components/SettingsView';
 import { TeamManagementView } from './components/TeamManagementView';
+import { DebtManagementView } from './components/DebtManagementView';
+import { DebtAnalyticsView } from './components/DebtAnalyticsView';
 import { HelpSupportView } from './components/HelpSupportView';
 import { AuthModal } from './components/AuthModal';
 import { ToastContainer } from './components/Toast';
 import type { ToastMessage } from './components/Toast';
 import type { InitialPaymentPayload } from './components/InvoiceEditor';
+import type { Department } from './types/department';
+import type { Debt, DebtRepayment } from './types/debt';
 import { Menu, Sun, Moon, LayoutDashboard, FileText, Receipt, Users, User, LogOut } from 'lucide-react';
 
 import type {
@@ -78,6 +82,10 @@ import {
   getStoredAuthUser,
   saveStoredAuthUser,
   getCurrencySymbol,
+  getStoredDepartments,
+  saveDepartments,
+  getStoredDebts,
+  saveDebts,
   generateNextInvoiceNumber,
   generateNextBillNumber,
 } from './services/storageService';
@@ -107,6 +115,8 @@ export const App: React.FC = () => {
   const [settings, setSettings] = useState<BusinessSettings>(() => getStoredSettings());
   const [subscription, setSubscription] = useState<SaaSSubscriptionState>(() => getStoredSubscription());
   const [team, setTeam] = useState<TeamMember[]>(() => getStoredTeam());
+  const [departments, setDepartments] = useState<Department[]>(() => getStoredDepartments());
+  const [debts, setDebts] = useState<Debt[]>(() => getStoredDebts());
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() => getStoredAuditLogs());
 
   // Cloud Database (MongoDB) Sync on Mount
@@ -195,6 +205,25 @@ export const App: React.FC = () => {
           if (Array.isArray(cloud.recurring)) {
             setRecurring(cloud.recurring);
             saveRecurring(cloud.recurring);
+          }
+
+          // 11. Departments synced from MongoDB
+          if (Array.isArray(cloud.departments)) {
+            setDepartments(cloud.departments);
+            saveDepartments(cloud.departments);
+          }
+
+          // 12. Debts / Khata synced from MongoDB
+          if (Array.isArray(cloud.debts)) {
+            setDebts(cloud.debts);
+            saveDebts(cloud.debts);
+          } else {
+            apiService.getDebts().then((res) => {
+              if (res?.success && Array.isArray(res.data)) {
+                setDebts(res.data);
+                saveDebts(res.data);
+              }
+            }).catch(() => {});
           }
         }
       } catch (err) {
@@ -1205,6 +1234,98 @@ export const App: React.FC = () => {
     addToast('info', 'Expense Deleted', 'Expense entry deleted from MongoDB.');
   };
 
+  // Department & Expense Approval Handlers
+  const handleApproveExpense = async (id: string) => {
+    const actorName = currentUser?.name || 'Admin';
+    const nowIso = new Date().toISOString();
+    const updated = expenses.map((e) =>
+      e.id === id ? { ...e, approvalStatus: 'approved' as const, approvedBy: actorName, approvedAt: nowIso } : e
+    );
+    setExpenses(updated);
+    saveExpenses(updated);
+    await apiService.approveExpense(id);
+    addToast('success', 'Expense Approved', 'Expense disbursement approved and logged in audit trail.');
+    setAuditLogs(getStoredAuditLogs());
+  };
+
+  const handleRejectExpense = async (id: string, reason: string) => {
+    const updated = expenses.map((e) =>
+      e.id === id ? { ...e, approvalStatus: 'rejected' as const, rejectionReason: reason } : e
+    );
+    setExpenses(updated);
+    saveExpenses(updated);
+    await apiService.rejectExpense(id, reason);
+    addToast('info', 'Expense Rejected', `Expense was rejected: ${reason}`);
+    setAuditLogs(getStoredAuditLogs());
+  };
+
+  // --------------------------------------------------------------------------
+  // DEBT / KHATA HANDLERS
+  // --------------------------------------------------------------------------
+  const handleSaveDebt = async (debt: Debt) => {
+    const isNew = !debts.some((d) => d.id === debt.id);
+    const updated = isNew ? [debt, ...debts] : debts.map((d) => (d.id === debt.id ? debt : d));
+    setDebts(updated);
+    saveDebts(updated);
+
+    const res = await apiService.saveDebt(debt);
+    if (!res || res.success === false) {
+      addToast('info', 'Offline Mode', 'Debt saved locally. Will sync with server when online.');
+    } else {
+      addToast('success', isNew ? 'Debt Created' : 'Debt Updated', `Khata entry for ${debt.partyName} saved successfully.`);
+    }
+    setAuditLogs(getStoredAuditLogs());
+  };
+
+  const handleDeleteDebt = async (id: string, reason?: string) => {
+    const target = debts.find((d) => d.id === id);
+    const updated = debts.filter((d) => d.id !== id);
+    setDebts(updated);
+    saveDebts(updated);
+
+    await apiService.deleteDebt(id, reason);
+    addToast('success', 'Debt Removed', `Entry for ${target?.partyName || 'Party'} safely removed.`);
+    setAuditLogs(getStoredAuditLogs());
+  };
+
+  const handleRecordRepayment = async (debtId: string, repayment: Omit<DebtRepayment, 'id'>) => {
+    try {
+      const res = await apiService.recordDebtRepayment(debtId, repayment);
+      if (res?.success && res.data) {
+        const updated = debts.map((d) => (d.id === debtId ? res.data : d));
+        setDebts(updated);
+        saveDebts(updated);
+        addToast('success', 'Repayment Recorded', `Payment of ${currencySymbol}${repayment.amount.toLocaleString()} recorded successfully.`);
+      } else {
+        const newRepayment: DebtRepayment = {
+          id: 'rep_' + Date.now(),
+          ...repayment,
+        };
+        const updated = debts.map((d) => {
+          if (d.id !== debtId) return d;
+          const newPaid = d.paidAmount + repayment.amount;
+          const newBal = Math.max(0, d.initialAmount - newPaid);
+          const newStatus = newBal <= 0 ? 'settled' : 'partially_paid';
+          return {
+            ...d,
+            paidAmount: newPaid,
+            balanceDue: newBal,
+            status: newStatus as any,
+            repayments: [newRepayment, ...(d.repayments || [])],
+            updatedAt: new Date().toISOString(),
+          };
+        });
+        setDebts(updated);
+        saveDebts(updated);
+        addToast('success', 'Repayment Recorded', `Payment of ${currencySymbol}${repayment.amount.toLocaleString()} updated locally.`);
+      }
+      setAuditLogs(getStoredAuditLogs());
+    } catch (err) {
+      console.error('Error recording debt repayment:', err);
+      addToast('error', 'Error', 'Failed to record repayment.');
+    }
+  };
+
   const handleAddExpenseCategory = (name: string) => {
     setExpenseCategories((prev) => [...new Set([...prev, name])]);
     addToast('success', 'Expense Category Added', `Added "${name}" to expense categories.`);
@@ -1532,12 +1653,38 @@ export const App: React.FC = () => {
             expenses={expenses}
             settings={settings}
             currentUser={currentUser}
+            departments={departments}
             expenseCategories={expenseCategories}
             onAddExpenseCategory={handleAddExpenseCategory}
             onAddExpense={handleAddExpense}
             onAddMultipleExpenses={handleAddMultipleExpenses}
             onUpdateExpense={handleUpdateExpense}
             onDeleteExpense={handleDeleteExpense}
+            onApproveExpense={handleApproveExpense}
+            onRejectExpense={handleRejectExpense}
+          />
+        );
+
+      case 'debts':
+      case 'departments':
+        return (
+          <DebtManagementView
+            debts={debts}
+            clients={clients}
+            currencySymbol={currencySymbol}
+            onSaveDebt={handleSaveDebt}
+            onDeleteDebt={handleDeleteDebt}
+            onRecordRepayment={handleRecordRepayment}
+          />
+        );
+
+      case 'debt-analytics':
+      case 'department-analytics':
+        return (
+          <DebtAnalyticsView
+            debts={debts}
+            currencySymbol={currencySymbol}
+            onNavigateToDebts={() => setActiveTab('debts')}
           />
         );
 

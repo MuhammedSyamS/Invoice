@@ -14,6 +14,8 @@ import type {
   Category,
   AuthUser,
 } from '../types/invoice';
+import type { Department } from '../types/department';
+import type { Debt } from '../types/debt';
 
 const STORAGE_KEYS = {
   INVOICES: 'highphaus_invoices_v11',
@@ -32,6 +34,8 @@ const STORAGE_KEYS = {
   AUDIT_LOGS: 'highphaus_audit_v11',
   AUTH_USER: 'highphaus_auth_user_v11',
   REGISTERED_USERS: 'highphaus_users_v11',
+  DEPARTMENTS: 'highphaus_departments_v11',
+  DEBTS: 'highphaus_debts_v11',
   INITIALIZED: 'highphaus_initialized_v11',
 };
 
@@ -1020,6 +1024,50 @@ export const getStoredExpenses = (): Expense[] => {
 export const saveExpenses = (expenses: Expense[]): void => {
   markStorageInitialized();
   localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
+};
+
+// --- Departments ---
+export const getStoredDepartments = (): Department[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DEPARTMENTS);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((d: Department) => !d.isDeleted);
+      }
+    }
+    return [];
+  } catch (err) {
+    console.error('Error loading departments:', err);
+    return [];
+  }
+};
+
+export const saveDepartments = (departments: Department[]): void => {
+  markStorageInitialized();
+  localStorage.setItem(STORAGE_KEYS.DEPARTMENTS, JSON.stringify(departments));
+};
+
+// --- Debts ---
+export const getStoredDebts = (): Debt[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DEBTS);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((d: Debt) => !d.isDeleted);
+      }
+    }
+    return [];
+  } catch (err) {
+    console.error('Error loading debts:', err);
+    return [];
+  }
+};
+
+export const saveDebts = (debts: Debt[]): void => {
+  markStorageInitialized();
+  localStorage.setItem(STORAGE_KEYS.DEBTS, JSON.stringify(debts));
 };
 
 // --- Expense Categories Customization ---

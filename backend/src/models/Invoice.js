@@ -57,6 +57,8 @@ const invoiceSchema = new mongoose.Schema(
     paymentMethod: { type: String },
     categoryId: { type: String, index: true },
     categoryName: { type: String },
+    departmentId: { type: String, default: null, index: true },
+    departmentName: { type: String, default: '' },
     terms: { type: String, default: '' },
     paymentTermsDays: { type: Number },
     notes: { type: String, default: '' },

@@ -20,6 +20,7 @@ import {
   LogIn,
   LogOut,
   UserCheck,
+  Landmark,
 } from 'lucide-react';
 
 import type { AuthUser } from '../types/invoice';
@@ -33,6 +34,10 @@ export type NavTab =
   | 'products'
   | 'payments'
   | 'expenses'
+  | 'debts'
+  | 'debt-analytics'
+  | 'departments'
+  | 'department-analytics'
   | 'reports'
   | 'quotes'
   | 'billing'
@@ -94,6 +99,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'FINANCE & REPORTS',
       items: [
         { id: 'expenses' as NavTab, label: 'Expenses', icon: PieChart },
+        { id: 'debts' as NavTab, label: 'Debt (Khata Ledger)', icon: Landmark },
+        { id: 'debt-analytics' as NavTab, label: 'Debt Analytics', icon: BarChart3 },
         { id: 'reports' as NavTab, label: 'Financial Reports', icon: BarChart3 },
       ],
     },

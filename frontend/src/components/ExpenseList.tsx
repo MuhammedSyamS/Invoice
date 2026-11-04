@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
 import type { Expense, PaymentMethod, BusinessSettings, AuthUser } from '../types/invoice';
+import type { Department } from '../types/department';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
 import { ExportDropdown } from './ExportDropdown';
 import type { ExportDataOptions } from '../services/exportService';
 import {
@@ -23,6 +27,8 @@ import {
   Clock,
   Target,
   Info,
+  CheckCircle2,
+  XCircle,
 } from 'lucide-react';
 import { CI } from './ClearableInput';
 
@@ -30,12 +36,15 @@ interface ExpenseListProps {
   expenses: Expense[];
   settings: BusinessSettings;
   currentUser?: AuthUser | null;
+  departments?: Department[];
   expenseCategories?: string[];
   onAddExpenseCategory?: (name: string) => void;
   onAddExpense: (expense: Expense) => void;
   onAddMultipleExpenses?: (expenses: Expense[]) => void;
   onUpdateExpense: (expense: Expense) => void;
   onDeleteExpense: (expenseId: string) => void;
+  onApproveExpense?: (id: string) => Promise<void>;
+  onRejectExpense?: (id: string, reason: string) => Promise<void>;
 }
 
 interface MultiExpenseRow {
@@ -54,18 +63,31 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
   expenses,
   settings,
   currentUser,
+  departments = [],
   expenseCategories,
   onAddExpenseCategory,
   onAddExpense,
   onAddMultipleExpenses,
   onUpdateExpense,
   onDeleteExpense,
+  onApproveExpense,
+  onRejectExpense,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [reasonFilter, setReasonFilter] = useState<string>('all');
+  const [deptFilter, setDeptFilter] = useState<string>('all');
+  const [approvalFilter, setApprovalFilter] = useState<string>('all');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() => buildDateFilterState('all'));
   const [showModal, setShowModal] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState<string>('');
+
+  const canApprove =
+    currentUser?.role === 'Owner' ||
+    currentUser?.role === 'Admin' ||
+    currentUser?.role === 'Accountant' ||
+    currentUser?.email === 'admin@highphaus.com';
 
   // Full Details Dossier Modal
   const [selectedExpenseForDetails, setSelectedExpenseForDetails] = useState<Expense | null>(null);
@@ -247,6 +269,8 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         paymentMethod,
         referenceNumber: referenceNumber.trim(),
         notes: notes.trim(),
+        departmentId: selectedDepartmentId || undefined,
+        departmentName: departments.find((d) => d.id === selectedDepartmentId)?.name || undefined,
         lastModifiedBy: modifierName,
         lastModifiedAt: nowIso,
       };
@@ -257,6 +281,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
       setShowModal(false);
       setEditingExpense(null);
     } else {
+      const chosenDept = departments.find((d) => d.id === selectedDepartmentId);
       const newExpense: Expense = {
         id: `exp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
         reason: reason.trim(),
@@ -268,6 +293,9 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         paymentMethod,
         referenceNumber: referenceNumber.trim(),
         notes: notes.trim(),
+        departmentId: chosenDept ? chosenDept.id : undefined,
+        departmentName: chosenDept ? chosenDept.name : undefined,
+        approvalStatus: canApprove ? 'approved' : 'pending',
         status: 'paid',
         createdAt: nowIso,
         createdBy: modifierName,
@@ -372,7 +400,22 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
 
     const matchesCategory = categoryFilter === 'all' || e.category === categoryFilter;
     const matchesReason = reasonFilter === 'all' || e.reason === reasonFilter;
-    return matchesSearch && matchesCategory && matchesReason;
+    const matchesDate = isDateInRange(e.date, dateFilter.startDate, dateFilter.endDate);
+    const matchesDept =
+      deptFilter === 'all' ||
+      e.departmentId === deptFilter ||
+      (e.allocations && e.allocations.some((a) => a.departmentId === deptFilter));
+    const matchesApproval =
+      approvalFilter === 'all' || (e.approvalStatus || 'approved') === approvalFilter;
+
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesReason &&
+      matchesDate &&
+      matchesDept &&
+      matchesApproval
+    );
   });
 
   const getExportData = (): ExportDataOptions => {
@@ -478,6 +521,9 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
         </div>
       </div>
 
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
+
       {/* Metrics Banner */}
       <div className="grid-3">
         <div className="card">
@@ -523,17 +569,49 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%', maxWidth: '520px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', width: '100%', maxWidth: '680px', alignItems: 'center' }}>
+            {/* Filter by Department */}
+            {departments.length > 0 && (
+              <select
+                value={deptFilter}
+                onChange={(e) => setDeptFilter(e.target.value)}
+                className="form-select"
+                style={{ fontSize: '0.825rem', padding: '0.4rem 0.6rem', flex: 1, minWidth: '150px' }}
+                title="Filter by Department"
+              >
+                <option value="all">🏢 All Departments</option>
+                {departments.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.name} ({d.code})
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Filter by Approval */}
+            <select
+              value={approvalFilter}
+              onChange={(e) => setApprovalFilter(e.target.value)}
+              className="form-select"
+              style={{ fontSize: '0.825rem', padding: '0.4rem 0.6rem', minWidth: '130px' }}
+              title="Filter by Approval Status"
+            >
+              <option value="all">🛡️ All Approvals</option>
+              <option value="approved">Approved</option>
+              <option value="pending">Pending Review</option>
+              <option value="rejected">Rejected</option>
+            </select>
+
             {/* Filter by Reason */}
             {uniqueReasons.length > 0 && (
               <select
                 value={reasonFilter}
                 onChange={(e) => setReasonFilter(e.target.value)}
                 className="form-select"
-                style={{ fontSize: '0.825rem', padding: '0.4rem 0.6rem', flex: 1, minWidth: '180px' }}
+                style={{ fontSize: '0.825rem', padding: '0.4rem 0.6rem', flex: 1, minWidth: '160px' }}
                 title="Filter by Expense Reason / Project"
               >
-                <option value="all">🎯 All Reasons / Projects ({uniqueReasons.length})</option>
+                <option value="all">🎯 All Reasons ({uniqueReasons.length})</option>
                 {uniqueReasons.map((r) => (
                   <option key={r} value={r}>
                     {r}
@@ -570,10 +648,11 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
               <th>Date & Time</th>
               <th>Reason / Purpose</th>
               <th>Payee & Notes</th>
-              <th>Category</th>
+              <th>Category & Dept</th>
               <th>Channel & Ref</th>
               <th>Amount</th>
               <th>GST Tax</th>
+              <th>Status</th>
               <th>Logged By</th>
               <th style={{ textAlign: 'right' }}>Actions</th>
             </tr>
@@ -581,7 +660,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
           <tbody>
             {filteredExpenses.length === 0 ? (
               <tr>
-                <td colSpan={9}>
+                <td colSpan={10}>
                   <div className="empty-state">
                     <div className="empty-state-icon">
                       <PieChart size={24} />
@@ -653,9 +732,26 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                       )}
                     </td>
 
-                    {/* Category */}
+                    {/* Category & Dept */}
                     <td>
-                      <span className="badge badge-draft">{exp.category}</span>
+                      <div>
+                        <span className="badge badge-draft">{exp.category}</span>
+                      </div>
+                      {exp.departmentName && (
+                        <div style={{ marginTop: '3px' }}>
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: 'rgba(59, 130, 246, 0.12)',
+                              color: '#3b82f6',
+                              fontSize: '0.675rem',
+                              border: '1px solid rgba(59, 130, 246, 0.25)',
+                            }}
+                          >
+                            🏢 {exp.departmentName}
+                          </span>
+                        </div>
+                      )}
                     </td>
 
                     {/* Method & Ref */}
@@ -678,6 +774,39 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                       {exp.taxAmount ? `${currencySymbol}${exp.taxAmount.toLocaleString('en-IN')}` : '-'}
                     </td>
 
+                    {/* Approval Status */}
+                    <td>
+                      {exp.approvalStatus === 'pending' ? (
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                            color: '#f59e0b',
+                            fontSize: '0.7rem',
+                            border: '1px solid rgba(245, 158, 11, 0.3)',
+                          }}
+                        >
+                          Pending Review
+                        </span>
+                      ) : exp.approvalStatus === 'rejected' ? (
+                        <span
+                          className="badge"
+                          style={{
+                            backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                            color: '#ef4444',
+                            fontSize: '0.7rem',
+                            border: '1px solid rgba(239, 68, 68, 0.3)',
+                          }}
+                        >
+                          Rejected
+                        </span>
+                      ) : (
+                        <span className="badge badge-paid" style={{ fontSize: '0.7rem' }}>
+                          Approved
+                        </span>
+                      )}
+                    </td>
+
                     {/* Logged / Modified By */}
                     <td>
                       <div style={{ fontSize: '0.75rem', color: 'var(--text-primary)', fontWeight: 600 }}>
@@ -697,6 +826,31 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
                     {/* Actions */}
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                        {canApprove && exp.approvalStatus === 'pending' && onApproveExpense && (
+                          <button
+                            onClick={() => onApproveExpense(exp.id)}
+                            className="btn btn-secondary btn-sm"
+                            title="Approve Expense Disbursement"
+                            style={{ color: '#10b981' }}
+                          >
+                            <CheckCircle2 size={13} />
+                          </button>
+                        )}
+
+                        {canApprove && exp.approvalStatus === 'pending' && onRejectExpense && (
+                          <button
+                            onClick={() => {
+                              const r = prompt('Please enter reason for rejecting this expense:');
+                              if (r) onRejectExpense(exp.id, r);
+                            }}
+                            className="btn btn-secondary btn-sm"
+                            title="Reject Expense"
+                            style={{ color: '#ef4444' }}
+                          >
+                            <XCircle size={13} />
+                          </button>
+                        )}
+
                         <button
                           onClick={() => setSelectedExpenseForDetails(exp)}
                           className="btn btn-secondary btn-sm"
@@ -1371,14 +1525,30 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
 
                 <div className="grid-2">
                   <div className="form-group">
-                    <label className="form-label">Receipt Reference #</label>
-                    <CI type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} onClear={() => setReferenceNumber('')} className="form-input font-mono" placeholder="e.g. INV-99120" />
+                    <label className="form-label">Attributed Department</label>
+                    <select
+                      value={selectedDepartmentId}
+                      onChange={(e) => setSelectedDepartmentId(e.target.value)}
+                      className="form-select"
+                    >
+                      <option value="">-- General / Unassigned --</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.code})
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Notes & Description</label>
-                    <CI type="text" value={notes} onChange={(e) => setNotes(e.target.value)} onClear={() => setNotes('')} className="form-input" placeholder="Justification or deliverables" />
+                    <label className="form-label">Receipt Reference #</label>
+                    <CI type="text" value={referenceNumber} onChange={(e) => setReferenceNumber(e.target.value)} onClear={() => setReferenceNumber('')} className="form-input font-mono" placeholder="e.g. INV-99120" />
                   </div>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">Notes & Description</label>
+                  <CI type="text" value={notes} onChange={(e) => setNotes(e.target.value)} onClear={() => setNotes('')} className="form-input" placeholder="Justification or deliverables" />
                 </div>
 
                 {/* Keep Reason & Add Another Checkbox */}

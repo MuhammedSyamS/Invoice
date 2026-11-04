@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import type { Invoice, Bill, Payment, Expense, Client, Product, BusinessSettings } from '../types/invoice';
 import { getCurrencySymbol } from '../services/storageService';
 import { ExportDropdown } from './ExportDropdown';
 import type { ExportDataOptions } from '../services/exportService';
+import type { DateRangeFilterState } from '../types/dateFilter';
+import { UniversalDateFilter } from './common/UniversalDateFilter';
+import { buildDateFilterState, isDateInRange } from '../utils/dateFilterUtils';
 import {
   TrendingUp,
   Printer,
@@ -30,57 +33,89 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   settings,
 }) => {
   const [activeReportTab, setActiveReportTab] = useState<'pnl' | 'gst' | 'clients'>('pnl');
+  const [dateFilter, setDateFilter] = useState<DateRangeFilterState>(() =>
+    buildDateFilterState('yearly', { yearlyType: 'financial' })
+  );
   const currencySymbol = getCurrencySymbol(settings.currency);
 
-  // Financial Calculations
-  const totalInvoiced = invoices.reduce((s, i) => s + (i.status !== 'cancelled' ? i.total : 0), 0);
-  const totalBilled = bills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? b.total : 0), 0);
+  // Filter records by Universal Date Filter
+  const periodInvoices = useMemo(() => {
+    if (dateFilter.option === 'all') return invoices;
+    return invoices.filter((i) => isDateInRange(i.issueDate, dateFilter.startDate, dateFilter.endDate));
+  }, [invoices, dateFilter]);
+
+  const periodBills = useMemo(() => {
+    if (dateFilter.option === 'all') return bills;
+    return bills.filter((b) => isDateInRange(b.billDate, dateFilter.startDate, dateFilter.endDate));
+  }, [bills, dateFilter]);
+
+  const periodPayments = useMemo(() => {
+    if (dateFilter.option === 'all') return payments;
+    return payments.filter((p) => isDateInRange(p.paymentDate, dateFilter.startDate, dateFilter.endDate));
+  }, [payments, dateFilter]);
+
+  const periodExpenses = useMemo(() => {
+    if (dateFilter.option === 'all') return expenses;
+    return expenses.filter((e) => isDateInRange(e.date, dateFilter.startDate, dateFilter.endDate));
+  }, [expenses, dateFilter]);
+
+  // Financial Calculations over filtered period
+  const totalInvoiced = periodInvoices.reduce((s, i) => s + (i.status !== 'cancelled' ? i.total : 0), 0);
+  const totalBilled = periodBills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? b.total : 0), 0);
   const grossSales = totalInvoiced + totalBilled;
 
-  const totalCollected = payments.reduce((s, p) => s + p.amount, 0);
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const totalCollected = periodPayments.reduce((s, p) => s + p.amount, 0);
+  const totalExpenses = periodExpenses.reduce((s, e) => s + e.amount, 0);
   const netOperatingProfit = totalCollected - totalExpenses;
   const marginPercent = totalCollected > 0 ? ((netOperatingProfit / totalCollected) * 100).toFixed(1) : '0.0';
 
-  // GST Breakdown
-  const invoiceTaxable = invoices.reduce((s, i) => s + (i.status !== 'cancelled' ? (i.subtotal - i.discountTotal) : 0), 0);
-  const billTaxable = bills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? (b.subtotal - b.discountTotal) : 0), 0);
+  // GST Breakdown over filtered period
+  const invoiceTaxable = periodInvoices.reduce(
+    (s, i) => s + (i.status !== 'cancelled' ? i.subtotal - i.discountTotal : 0),
+    0
+  );
+  const billTaxable = periodBills.reduce(
+    (s, b) => s + (b.paymentStatus !== 'cancelled' ? b.subtotal - b.discountTotal : 0),
+    0
+  );
   const totalTaxableTurnover = invoiceTaxable + billTaxable;
 
   const totalCgst =
-    invoices.reduce((s, i) => s + (i.status !== 'cancelled' ? (i.cgst || 0) : 0), 0) +
-    bills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? (b.cgst || 0) : 0), 0);
+    periodInvoices.reduce((s, i) => s + (i.status !== 'cancelled' ? i.cgst || 0 : 0), 0) +
+    periodBills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? b.cgst || 0 : 0), 0);
 
   const totalSgst =
-    invoices.reduce((s, i) => s + (i.status !== 'cancelled' ? (i.sgst || 0) : 0), 0) +
-    bills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? (b.sgst || 0) : 0), 0);
+    periodInvoices.reduce((s, i) => s + (i.status !== 'cancelled' ? i.sgst || 0 : 0), 0) +
+    periodBills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? b.sgst || 0 : 0), 0);
 
   const totalIgst =
-    invoices.reduce((s, i) => s + (i.status !== 'cancelled' ? (i.igst || 0) : 0), 0) +
-    bills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? (b.igst || 0) : 0), 0);
+    periodInvoices.reduce((s, i) => s + (i.status !== 'cancelled' ? i.igst || 0 : 0), 0) +
+    periodBills.reduce((s, b) => s + (b.paymentStatus !== 'cancelled' ? b.igst || 0 : 0), 0);
 
   const totalOutputTax = totalCgst + totalSgst + totalIgst;
-  const totalInputTaxCredit = expenses.reduce((s, e) => s + (e.taxAmount || 0), 0);
+  const totalInputTaxCredit = periodExpenses.reduce((s, e) => s + (e.taxAmount || 0), 0);
   const netGstPayable = Math.max(0, totalOutputTax - totalInputTaxCredit);
 
-  // Client Performance Ranking
-  const clientRankings = clients.map((c) => {
-    const cInvoices = invoices.filter((i) => i.clientId === c.id && i.status !== 'cancelled');
-    const cBills = bills.filter((b) => b.customerId === c.id && b.paymentStatus !== 'cancelled');
-    const billed = cInvoices.reduce((s, i) => s + i.total, 0) + cBills.reduce((s, b) => s + b.total, 0);
+  // Client Performance Ranking over filtered period
+  const clientRankings = clients
+    .map((c) => {
+      const cInvoices = periodInvoices.filter((i) => i.clientId === c.id && i.status !== 'cancelled');
+      const cBills = periodBills.filter((b) => b.customerId === c.id && b.paymentStatus !== 'cancelled');
+      const billed = cInvoices.reduce((s, i) => s + i.total, 0) + cBills.reduce((s, b) => s + b.total, 0);
 
-    const cPayments = payments.filter((p) => p.customerId === c.id);
-    const paid = cPayments.reduce((s, p) => s + p.amount, 0);
-    const pending = Math.max(0, billed - paid);
+      const cPayments = periodPayments.filter((p) => p.customerId === c.id);
+      const paid = cPayments.reduce((s, p) => s + p.amount, 0);
+      const pending = Math.max(0, billed - paid);
 
-    return {
-      client: c,
-      totalBilled: billed,
-      totalPaid: paid,
-      pending,
-      docCount: cInvoices.length + cBills.length,
-    };
-  }).sort((a, b) => b.totalBilled - a.totalBilled);
+      return {
+        client: c,
+        totalBilled: billed,
+        totalPaid: paid,
+        pending,
+        docCount: cInvoices.length + cBills.length,
+      };
+    })
+    .sort((a, b) => b.totalBilled - a.totalBilled);
 
   const formatAmount = (num: number) => {
     return `${currencySymbol}${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -135,7 +170,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     } else {
       filename = `client_revenue_analysis_${new Date().toISOString().slice(0, 10)}`;
       title = 'Client Revenue & Receivables Audit';
-      subtitle: 'Customer Inflow, Realized Settlements & Outstanding Dues';
+      subtitle = 'Customer Inflow, Realized Settlements & Outstanding Dues';
       headers = ['Client / Company', 'Documents', 'Total Billed', 'Collected', 'Outstanding'];
       rows = clientRankings.map((r) => [
         r.client.company || r.client.name,
@@ -187,6 +222,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Universal Date Filter Toolbar */}
+      <UniversalDateFilter filterState={dateFilter} onChange={setDateFilter} />
 
       {/* Report Tabs */}
       <div className="card" style={{ padding: '0.5rem' }}>
