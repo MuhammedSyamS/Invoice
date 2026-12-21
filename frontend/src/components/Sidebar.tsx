@@ -21,6 +21,7 @@ import {
   LogOut,
   UserCheck,
   Landmark,
+  Clock,
 } from 'lucide-react';
 
 import type { AuthUser } from '../types/invoice';
@@ -36,6 +37,7 @@ export type NavTab =
   | 'expenses'
   | 'debts'
   | 'debt-analytics'
+  | 'attendance'
   | 'departments'
   | 'department-analytics'
   | 'reports'
@@ -107,6 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'PLATFORM',
       items: [
+        { id: 'attendance' as NavTab, label: 'Attendance', icon: Clock },
         { id: 'billing' as NavTab, label: 'SaaS Subscription', icon: Sparkles },
         { id: 'settings' as NavTab, label: 'Settings', icon: Settings },
         { id: 'team' as NavTab, label: 'Team & Roles', icon: ShieldCheck },

@@ -24,6 +24,7 @@ import approvalRoutes from './routes/approvalRoutes.js';
 import auditRoutes from './routes/auditRoutes.js';
 import departmentRoutes from './routes/departmentRoutes.js';
 import debtRoutes from './routes/debtRoutes.js';
+import attendanceRoutes from './routes/attendanceRoutes.js';
 import { authenticateUser } from './middleware/dataProtection.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -137,6 +138,7 @@ app.use('/api/approvals', approvalRoutes);
 app.use('/api/audit-logs', auditRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/debts', debtRoutes);
+app.use('/api/attendance', attendanceRoutes);
 
 // Root fallback
 app.get('/', (req, res) => {

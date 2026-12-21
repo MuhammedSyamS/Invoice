@@ -21,6 +21,7 @@ import { SettingsView } from './components/SettingsView';
 import { TeamManagementView } from './components/TeamManagementView';
 import { DebtManagementView } from './components/DebtManagementView';
 import { DebtAnalyticsView } from './components/DebtAnalyticsView';
+import { AttendanceModule } from './components/attendance/AttendanceModule';
 import { HelpSupportView } from './components/HelpSupportView';
 import { AuthModal } from './components/AuthModal';
 import { ToastContainer } from './components/Toast';
@@ -1744,6 +1745,14 @@ export const App: React.FC = () => {
             onAddMember={handleAddTeamMember}
             onDeleteMember={handleDeleteTeamMember}
             onRefreshTeam={() => setTeam(getStoredTeam())}
+          />
+        );
+
+      case 'attendance':
+        return (
+          <AttendanceModule
+            currentUser={currentUser}
+            onNotify={addToast}
           />
         );
 
