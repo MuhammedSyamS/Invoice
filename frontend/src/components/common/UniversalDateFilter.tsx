@@ -34,6 +34,14 @@ export const UniversalDateFilter: React.FC<UniversalDateFilterProps> = ({
 
   const handleOptionChange = (opt: DateFilterOption) => {
     if (opt === 'custom') {
+      const now = new Date();
+      if (filterState.option === 'all' || filterState.startDate === '1970-01-01') {
+        setCustomStart(formatDateYYYYMMDD(new Date(now.getFullYear(), now.getMonth(), 1)));
+        setCustomEnd(formatDateYYYYMMDD(now));
+      } else {
+        setCustomStart(filterState.startDate);
+        setCustomEnd(filterState.endDate);
+      }
       setShowCustomModal(true);
       return;
     }

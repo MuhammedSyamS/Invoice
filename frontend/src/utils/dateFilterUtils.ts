@@ -269,17 +269,67 @@ export const getNextPeriod = (current: DateRangeFilterState): DateRangeFilterSta
 };
 
 /**
+ * Normalizes diverse date string formats to local YYYY-MM-DD:
+ * - YYYY-MM-DD or YYYY/MM/DD or YYYY-M-D
+ * - DD-MM-YYYY or DD/MM/YYYY (common Indian format)
+ * - Full ISO timestamps (converted to local calendar day to stay safe near midnight)
+ */
+export const normalizeDateToYYYYMMDD = (dateStr?: string): string | null => {
+  if (!dateStr) return null;
+  const raw = String(dateStr).trim();
+  if (!raw) return null;
+
+  // Full ISO timestamp with time component (e.g. 2026-12-20T19:00:00.000Z)
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    const parsed = new Date(raw);
+    if (!isNaN(parsed.getTime())) {
+      return formatDateYYYYMMDD(parsed);
+    }
+    return raw.slice(0, 10);
+  }
+
+  // YYYY-MM-DD / YYYY/MM/DD / YYYY-M-D
+  const isoMatch = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:\b|\s|$)/);
+  if (isoMatch) {
+    const y = Number(isoMatch[1]);
+    const m = Number(isoMatch[2]);
+    const d = Number(isoMatch[3]);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  // DD-MM-YYYY / DD/MM/YYYY
+  const dmyMatch = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:\b|\s|$)/);
+  if (dmyMatch) {
+    const d = Number(dmyMatch[1]);
+    const m = Number(dmyMatch[2]);
+    const y = Number(dmyMatch[3]);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+
+  const parsed = new Date(raw);
+  if (!isNaN(parsed.getTime())) {
+    return formatDateYYYYMMDD(parsed);
+  }
+
+  return null;
+};
+
+/**
  * Timezone-resilient business date inclusion check
  * Normalizes input date to YYYY-MM-DD string and tests inclusive range: startDate <= clean <= endDate
  */
 export const isDateInRange = (dateStr?: string, startDate?: string, endDate?: string): boolean => {
-  if (!dateStr) return false;
   if (!startDate || !endDate) return true;
   // If filter is 'All Time'
   if (startDate === '1970-01-01' && endDate === '2099-12-31') return true;
+  if (!dateStr) return false;
 
-  const clean = dateStr.trim().slice(0, 10);
-  if (clean.length < 10) return false;
+  const clean = normalizeDateToYYYYMMDD(dateStr);
+  if (!clean) return false;
 
   return clean >= startDate && clean <= endDate;
 };

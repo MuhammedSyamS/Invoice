@@ -157,17 +157,50 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     )
   );
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  // Filter expenses by date, search, category, reason, department, and approval status
+  const filteredExpenses = expenses.filter((e) => {
+    const term = (searchTerm || '').toLowerCase();
+    const matchesSearch =
+      (e.payee || '').toLowerCase().includes(term) ||
+      (e.category || '').toLowerCase().includes(term) ||
+      (e.reason ? e.reason.toLowerCase().includes(term) : false) ||
+      (e.notes ? e.notes.toLowerCase().includes(term) : false) ||
+      (e.referenceNumber ? e.referenceNumber.toLowerCase().includes(term) : false) ||
+      (e.createdBy ? e.createdBy.toLowerCase().includes(term) : false);
 
-  // Calculate top spending reason / project
-  const spendingByReason = expenses.reduce<Record<string, number>>((acc, exp) => {
+    const matchesCategory = categoryFilter === 'all' || e.category === categoryFilter;
+    const matchesReason = reasonFilter === 'all' || e.reason === reasonFilter;
+    const matchesDate = isDateInRange(e.date || e.createdAt, dateFilter.startDate, dateFilter.endDate);
+    const matchesDept =
+      deptFilter === 'all' ||
+      e.departmentId === deptFilter ||
+      (e.allocations && e.allocations.some((a) => a.departmentId === deptFilter));
+    const matchesApproval =
+      approvalFilter === 'all' || (e.approvalStatus || 'approved') === approvalFilter;
+
+    return (
+      matchesSearch &&
+      matchesCategory &&
+      matchesReason &&
+      matchesDate &&
+      matchesDept &&
+      matchesApproval
+    );
+  });
+
+  // Period-aware & filter-aware metrics so Daily/Weekly/Monthly/Yearly update KPI cards immediately
+  const totalExpenses = filteredExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalTaxDeductible = filteredExpenses.reduce((sum, e) => sum + (Number(e.taxAmount) || 0), 0);
+
+  // Calculate top spending reason / project for active filtered period
+  const spendingByReason = filteredExpenses.reduce<Record<string, number>>((acc, exp) => {
     const key = (exp.reason || 'General Overhead').trim();
     acc[key] = (acc[key] || 0) + (Number(exp.amount) || 0);
     return acc;
   }, {});
 
   const topReasonEntry = Object.entries(spendingByReason).sort((a, b) => b[1] - a[1])[0];
-  const topReasonName = topReasonEntry ? topReasonEntry[0] : 'General Overhead';
+  const topReasonName = topReasonEntry ? topReasonEntry[0] : (filteredExpenses.length === 0 ? 'No expenses in period' : 'General Overhead');
   const topReasonAmount = topReasonEntry ? topReasonEntry[1] : 0;
 
   const handleOpenAddModal = (presetReason?: string, presetCategory?: string) => {
@@ -388,36 +421,6 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     setIsMultiItemMode(false);
   };
 
-  const filteredExpenses = expenses.filter((e) => {
-    const term = (searchTerm || '').toLowerCase();
-    const matchesSearch =
-      (e.payee || '').toLowerCase().includes(term) ||
-      (e.category || '').toLowerCase().includes(term) ||
-      (e.reason ? e.reason.toLowerCase().includes(term) : false) ||
-      (e.notes ? e.notes.toLowerCase().includes(term) : false) ||
-      (e.referenceNumber ? e.referenceNumber.toLowerCase().includes(term) : false) ||
-      (e.createdBy ? e.createdBy.toLowerCase().includes(term) : false);
-
-    const matchesCategory = categoryFilter === 'all' || e.category === categoryFilter;
-    const matchesReason = reasonFilter === 'all' || e.reason === reasonFilter;
-    const matchesDate = isDateInRange(e.date, dateFilter.startDate, dateFilter.endDate);
-    const matchesDept =
-      deptFilter === 'all' ||
-      e.departmentId === deptFilter ||
-      (e.allocations && e.allocations.some((a) => a.departmentId === deptFilter));
-    const matchesApproval =
-      approvalFilter === 'all' || (e.approvalStatus || 'approved') === approvalFilter;
-
-    return (
-      matchesSearch &&
-      matchesCategory &&
-      matchesReason &&
-      matchesDate &&
-      matchesDept &&
-      matchesApproval
-    );
-  });
-
   const getExportData = (): ExportDataOptions => {
     const headers = [
       'ID',
@@ -454,9 +457,9 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
     const totalTax = filteredExpenses.reduce((sum, e) => sum + (Number(e.taxAmount) || 0), 0);
 
     return {
-      filename: `business_expenses_${new Date().toISOString().slice(0, 10)}`,
+      filename: `business_expenses_${dateFilter.option}_${new Date().toISOString().slice(0, 10)}`,
       title: 'Business Operating Expenses Ledger',
-      subtitle: 'Overhead Costs, Disbursements, Contractor Payouts & Tax Tracking',
+      subtitle: `${dateFilter.label} • Overhead Costs, Disbursements, Contractor Payouts & Tax Tracking`,
       headers,
       rows,
       jsonData: filteredExpenses,
@@ -531,15 +534,19 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
           <div className="stat-value" style={{ color: 'var(--danger)', marginTop: '0.25rem' }}>
             {currencySymbol}{totalExpenses.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <div className="stat-footer">{expenses.length} disbursements recorded</div>
+          <div className="stat-footer">
+            {filteredExpenses.length} disbursements ({dateFilter.label})
+          </div>
         </div>
 
         <div className="card">
           <div className="stat-label">Input Tax Deductible (GST)</div>
           <div className="stat-value" style={{ marginTop: '0.25rem' }}>
-            {currencySymbol}{expenses.reduce((s, e) => s + (e.taxAmount || 0), 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+            {currencySymbol}{totalTaxDeductible.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
           </div>
-          <div className="stat-footer">Eligible for input tax credit offset</div>
+          <div className="stat-footer">
+            Eligible for input tax credit ({dateFilter.label})
+          </div>
         </div>
 
         <div className="card">
@@ -548,7 +555,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
             {topReasonName}
           </div>
           <div className="stat-footer">
-            {currencySymbol}{topReasonAmount.toLocaleString('en-IN')} cumulative spend
+            {currencySymbol}{topReasonAmount.toLocaleString('en-IN')} spend ({dateFilter.label})
           </div>
         </div>
       </div>
@@ -679,7 +686,7 @@ export const ExpenseList: React.FC<ExpenseListProps> = ({
             ) : (
               filteredExpenses.map((exp) => {
                 const sameReasonCount = exp.reason
-                  ? expenses.filter((e) => e.reason && e.reason.toLowerCase().trim() === exp.reason?.toLowerCase().trim()).length
+                  ? filteredExpenses.filter((e) => e.reason && e.reason.toLowerCase().trim() === exp.reason?.toLowerCase().trim()).length
                   : 1;
 
                 return (
