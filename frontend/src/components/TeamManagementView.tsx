@@ -44,6 +44,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [invitePassword, setInvitePassword] = useState('');
   const [role, setRole] = useState<TeamMember['role']>('Designer');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'members' | 'pending' | 'audit'>('members');
@@ -248,22 +249,29 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
+    if (invitePassword.length < 6) {
+      setActionMsg({ type: 'error', text: 'Initial password must be at least 6 characters (stored as a bcrypt hash in MongoDB).' });
+      return;
+    }
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
 
     try {
-      // 1. Create account in MongoDB User collection
+      // 1. Create account in MongoDB User collection (bcrypt-hashed automatically by User pre-save hook)
       const regRes = await apiService.registerUser({
         name: cleanName,
         email: cleanEmail,
-        password: 'password123',
+        password: invitePassword,
         role,
       });
 
       if (regRes && regRes.success && regRes.user) {
         // 2. Automatically approve invited user
         await apiService.approveUser(regRes.user.id, currentUser?.name || 'Workspace Owner');
+      } else if (regRes && !regRes.success) {
+        setActionMsg({ type: 'error', text: regRes.error || 'Failed to create user in MongoDB.' });
+        return;
       }
     } catch {
       // Continue to local sync
@@ -284,6 +292,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
     setShowInviteModal(false);
     setName('');
     setEmail('');
+    setInvitePassword('');
     loadDbUsers();
   };
 
@@ -968,6 +977,20 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               <div className="form-group">
                 <label className="form-label">Email Address</label>
                 <CI type="email" value={email} onChange={(e) => setEmail(e.target.value)} onClear={() => setEmail('')} className="form-input" placeholder="name@company.com" required />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">Initial Password (min 6 chars — bcrypt hashed in MongoDB)</label>
+                <input
+                  type="password"
+                  value={invitePassword}
+                  onChange={(e) => setInvitePassword(e.target.value)}
+                  className="form-input"
+                  placeholder="Create a secure initial password"
+                  minLength={6}
+                  autoComplete="new-password"
+                  required
+                />
               </div>
 
               <div className="form-group">
