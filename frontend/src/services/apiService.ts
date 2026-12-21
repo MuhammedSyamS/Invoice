@@ -313,11 +313,18 @@ export const apiService = {
 
   // Settings
   getSettings: async () => safeFetch('/api/settings'),
-  saveSettings: async (settings: BusinessSettings) =>
-    safeFetch('/api/settings', {
-      method: 'POST',
-      body: JSON.stringify(settings),
-    }),
+  saveSettings: async (settings: BusinessSettings) => {
+    const cleanPayload: Record<string, any> = { ...settings };
+    // Never send immutable MongoDB metadata back in $set update payloads
+    delete cleanPayload._id;
+    delete cleanPayload.__v;
+    delete cleanPayload.createdAt;
+    delete cleanPayload.updatedAt;
+    return safeFetch('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(cleanPayload),
+    });
+  },
 
   // Quotes
   getQuotes: async () => safeFetch('/api/quotes'),

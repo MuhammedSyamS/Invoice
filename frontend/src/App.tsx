@@ -1480,15 +1480,17 @@ export const App: React.FC = () => {
     addToast('info', 'Member Removed', 'Team member access revoked.');
   };
 
-  const handleSaveSettings = async (newSettings: BusinessSettings) => {
+  const handleSaveSettings = async (newSettings: BusinessSettings): Promise<boolean> => {
     const saveRes = await apiService.saveSettings(newSettings);
     if (!saveRes || saveRes.success === false) {
       addToast('error', 'Database Error', saveRes?.error || 'Failed to save settings to MongoDB.');
-      return;
+      return false;
     }
-    setSettings(newSettings);
-    saveSettings(newSettings);
+    const merged: BusinessSettings = { ...newSettings, ...(saveRes.data || {}) };
+    setSettings(merged);
+    saveSettings(merged);
     addToast('success', 'Settings Saved', 'Business branding and preferences saved to MongoDB.');
+    return true;
   };
 
   // --------------------------------------------------------------------------

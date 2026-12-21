@@ -54,7 +54,7 @@ interface SettingsViewProps {
   onAddExpenseCategory?: (name: string) => void;
   onUpdateExpenseCategory?: (oldName: string, newName: string) => void;
   onDeleteExpenseCategory?: (name: string) => void;
-  onSaveSettings: (settings: BusinessSettings) => void;
+  onSaveSettings: (settings: BusinessSettings) => Promise<boolean> | boolean | void;
   onCreateCategory?: (cat: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onUpdateCategory?: (cat: Category) => void;
   onArchiveCategory?: (catId: string) => void;
@@ -308,11 +308,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    onSaveSettings(formData);
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 3000);
+    const ok = await onSaveSettings(formData);
+    if (ok !== false) {
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    }
   };
 
   const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -775,12 +777,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="grid-2">
             <div className="form-group">
               <label className="form-label">GSTIN / Corporate Tax ID</label>
-              <CI type="text" value={formData.taxId} onChange={(e) => handleChange('taxId', e.target.value)} onClear={() => handleChange('taxId', '')} className="form-input font-mono" placeholder="27AAACH9042K1Z8" />
+              <CI type="text" value={formData.taxId || ''} onChange={(e) => handleChange('taxId', e.target.value)} onClear={() => handleChange('taxId', '')} className="form-input font-mono" placeholder="27AAACH9042K1Z8" />
             </div>
 
             <div className="form-group">
               <label className="form-label">PAN Number</label>
-              <CI type="text" value={formData.panNumber || ''} onChange={(e) => handleChange('panNumber', e.target.value)} onClear={() => handleChange('panNumber', '')} className="form-input font-mono" placeholder="AAACH9042K" />
+              <CI type="text" value={formData.panNumber || (formData as any).pan || ''} onChange={(e) => handleChange('panNumber', e.target.value)} onClear={() => handleChange('panNumber', '')} className="form-input font-mono" placeholder="AAACH9042K" />
             </div>
           </div>
 
