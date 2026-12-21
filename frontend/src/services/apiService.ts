@@ -385,6 +385,11 @@ export const apiService = {
       method: 'PATCH',
       body: JSON.stringify({ rejectedBy, reason }),
     }),
+  updateUserRole: async (id: string, role: string) =>
+    safeFetch(`/api/users/${encodeURIComponent(id)}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
   deleteUser: async (id: string, reason?: string) =>
     safeFetch(`/api/users/${encodeURIComponent(id)}`, {
       method: 'DELETE',

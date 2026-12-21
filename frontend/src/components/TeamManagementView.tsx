@@ -16,6 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { CI } from './ClearableInput';
+import { ASSIGNABLE_ROLES, ROLE_DEFINITIONS, getRoleDefinition } from '../constants/roles';
 import { apiService } from '../services/apiService';
 import {
   getStoredRegisteredUsers,
@@ -43,7 +44,8 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<TeamMember['role']>('Accountant');
+  const [role, setRole] = useState<TeamMember['role']>('Designer');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'members' | 'pending' | 'audit'>('members');
   const [dbUsers, setDbUsers] = useState<any[]>([]);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
@@ -204,6 +206,42 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       if (onRefreshTeam) onRefreshTeam();
     } catch (err: any) {
       setActionMsg({ type: 'error', text: err?.message || 'Failed to reject user.' });
+    }
+  };
+
+  const handleRoleChange = async (user: any, newRole: TeamMember['role']) => {
+    if (!isOwner || !user || user.role === 'Owner' || user.role === newRole) return;
+    try {
+      const res = await apiService.updateUserRole(user.id, newRole);
+      if (res && res.success) {
+        const storedAccounts = getStoredRegisteredUsers();
+        const updatedAccounts = storedAccounts.map((acc) =>
+          acc.email.toLowerCase() === user.email.toLowerCase() ? { ...acc, role: newRole } : acc
+        );
+        saveStoredRegisteredUsers(updatedAccounts);
+
+        recordAuditLog({
+          userName: currentUser?.name || 'Workspace Owner',
+          action: 'User Role Updated',
+          entityType: 'Settings',
+          entityId: user.id,
+          details: `Changed ${user.name}'s role from ${user.role} to ${newRole}.`,
+        });
+
+        setActionMsg({
+          type: 'success',
+          text: `Updated ${user.name}'s role from ${user.role} to ${newRole}.`,
+        });
+        await loadDbUsers();
+        if (onRefreshTeam) onRefreshTeam();
+      } else {
+        setActionMsg({
+          type: 'error',
+          text: res?.error || `Failed to update role for ${user.name}.`,
+        });
+      }
+    } catch (err: any) {
+      setActionMsg({ type: 'error', text: err?.message || 'Failed to update user role.' });
     }
   };
 
@@ -412,15 +450,47 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       </div>
 
       {/* Tab 1: All Platform Users */}
-      {activeTab === 'members' && (
+      {activeTab === 'members' && (() => {
+        const filteredUsers =
+          roleFilter === 'all'
+            ? allUsers
+            : allUsers.filter((u) => String(u.role || '').toLowerCase() === roleFilter.toLowerCase());
+
+        return (
         <>
+          {/* Role Filter Pills */}
+          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            <button
+              type="button"
+              onClick={() => setRoleFilter('all')}
+              className={`btn btn-sm ${roleFilter === 'all' ? 'btn-primary' : 'btn-outline'}`}
+            >
+              All Roles ({allUsers.length})
+            </button>
+            {ROLE_DEFINITIONS.map((rd) => {
+              const count = allUsers.filter((u) => String(u.role || '').toLowerCase() === rd.value.toLowerCase()).length;
+              const active = roleFilter === rd.value;
+              return (
+                <button
+                  key={rd.value}
+                  type="button"
+                  onClick={() => setRoleFilter(rd.value)}
+                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                  title={rd.description}
+                >
+                  {rd.shortLabel} ({count})
+                </button>
+              );
+            })}
+          </div>
+
           <div className="table-container responsive-desktop-table">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>User / Owner</th>
                   <th>Email Address</th>
-                  <th>Role</th>
+                  <th>Role / Designation</th>
                   <th>Approval Status</th>
                   <th>Registered</th>
                   <th>Approved By</th>
@@ -428,7 +498,15 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {allUsers.map((user) => (
+                {filteredUsers.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                      No team members found with role &ldquo;{roleFilter}&rdquo;.
+                    </td>
+                  </tr>
+                ) : filteredUsers.map((user) => {
+                  const roleDef = getRoleDefinition(user.role);
+                  return (
                   <tr key={user.id || user.email}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -455,7 +533,43 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                     </td>
                     <td style={{ color: 'var(--text-secondary)' }}>{user.email}</td>
                     <td>
-                      <span className="badge badge-draft">{user.role}</span>
+                      {isOwner && user.role !== 'Owner' ? (
+                        <select
+                          aria-label={`Change role for ${user.name}`}
+                          value={user.role}
+                          onChange={(e) => handleRoleChange(user, e.target.value as TeamMember['role'])}
+                          className="form-select"
+                          style={{
+                            width: 'auto',
+                            minWidth: '140px',
+                            height: '30px',
+                            padding: '0.2rem 0.5rem',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            background: roleDef.bg,
+                            color: roleDef.color,
+                            border: `1px solid ${roleDef.border}`,
+                          }}
+                        >
+                          {ASSIGNABLE_ROLES.map((r) => (
+                            <option key={r.value} value={r.value} style={{ color: 'var(--text-primary)', background: 'var(--bg-card)' }}>
+                              {r.shortLabel}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span
+                          className="badge"
+                          style={{
+                            background: roleDef.bg,
+                            color: roleDef.color,
+                            border: `1px solid ${roleDef.border}`,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {roleDef.shortLabel}
+                        </span>
+                      )}
                     </td>
                     <td>
                       {user.status === 'pending' && (
@@ -558,13 +672,16 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
 
           <div className="responsive-mobile-cards">
-            {allUsers.map((user) => (
+            {filteredUsers.map((user) => {
+              const roleDef = getRoleDefinition(user.role);
+              return (
               <div key={`m-team-${user.id || user.email}`} className="mobile-data-card">
                 <div className="mobile-data-card-header">
                   <div>
@@ -575,11 +692,40 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       {user.email}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '0.35rem' }}>
-                    <span className="badge badge-draft">{user.role}</span>
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <span
+                      className="badge"
+                      style={{
+                        background: roleDef.bg,
+                        color: roleDef.color,
+                        border: `1px solid ${roleDef.border}`,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {roleDef.shortLabel}
+                    </span>
                     <span className="badge badge-active">{user.status}</span>
                   </div>
                 </div>
+
+                {isOwner && user.role !== 'Owner' && (
+                  <div style={{ marginTop: '0.5rem' }}>
+                    <label className="form-label" style={{ fontSize: '0.72rem' }}>Change Role</label>
+                    <select
+                      aria-label={`Change role for ${user.name}`}
+                      value={user.role}
+                      onChange={(e) => handleRoleChange(user, e.target.value as TeamMember['role'])}
+                      className="form-select"
+                      style={{ height: '34px', fontSize: '0.8rem' }}
+                    >
+                      {ASSIGNABLE_ROLES.map((r) => (
+                        <option key={r.value} value={r.value}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div className="mobile-data-card-meta">
                   <div className="mobile-data-card-meta-row">
@@ -615,10 +761,12 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* Tab 2: Pending Approvals Only */}
       {activeTab === 'pending' && (
@@ -823,15 +971,17 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               </div>
 
               <div className="form-group">
-                <label className="form-label">Role</label>
+                <label className="form-label">Role / Designation</label>
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value as TeamMember['role'])}
                   className="form-select"
                 >
-                  <option value="Admin">Administrator (Billing & Team Management)</option>
-                  <option value="Accountant">Accountant (Invoices, Bills & Tax Reports)</option>
-                  <option value="Viewer">Viewer (Read-only access)</option>
+                  {ASSIGNABLE_ROLES.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label} — {r.description}
+                    </option>
+                  ))}
                 </select>
               </div>
 

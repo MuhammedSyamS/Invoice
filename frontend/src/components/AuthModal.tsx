@@ -18,6 +18,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { apiService } from '../services/apiService';
+import { ASSIGNABLE_ROLES } from '../constants/roles';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -619,9 +620,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className="form-select"
                     style={{ paddingLeft: '2.5rem' }}
                   >
-                    <option value="Admin">Administrator (Billing & Team)</option>
-                    <option value="Accountant">Accountant (Invoices & Expenses)</option>
-                    <option value="Viewer">Viewer (Read-Only Reports)</option>
+                    {ASSIGNABLE_ROLES.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label} ({r.description})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

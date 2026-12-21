@@ -3,6 +3,7 @@ import { Download, RefreshCw, AlertCircle, Settings, X, CheckCircle2 } from 'luc
 import { attendanceApi } from '../../services/attendanceApi';
 import type { AttendanceSettings, MonthlyReportResponse } from '../../types/attendance';
 import { COMMON_TIMEZONES, getCurrentMonthStr } from './attendanceHelpers';
+import { ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
 
 interface MonthlyReportsPageProps {
   isAdmin: boolean;
@@ -22,6 +23,7 @@ const WEEKDAY_LABELS = [
 export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin, onNotify }) => {
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('all');
   const [report, setReport] = useState<MonthlyReportResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -125,17 +127,28 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
             <input id="rep-month" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="form-input" />
           </div>
           {isAdmin && (
-            <div className="form-group" style={{ minWidth: '200px' }}>
-              <label className="form-label" htmlFor="rep-search">Search Employee</label>
-              <input
-                id="rep-search"
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter by name or email..."
-                className="form-input"
-              />
-            </div>
+            <>
+              <div className="form-group" style={{ minWidth: '200px' }}>
+                <label className="form-label" htmlFor="rep-search">Search Employee</label>
+                <input
+                  id="rep-search"
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter by name or email..."
+                  className="form-input"
+                />
+              </div>
+              <div className="form-group" style={{ minWidth: '145px' }}>
+                <label className="form-label" htmlFor="rep-role">Role</label>
+                <select id="rep-role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="form-select">
+                  <option value="all">All Roles</option>
+                  {ROLE_DEFINITIONS.map((r) => (
+                    <option key={r.value} value={r.value}>{r.shortLabel}</option>
+                  ))}
+                </select>
+              </div>
+            </>
           )}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -230,13 +243,42 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
                   </td>
                 </tr>
               ) : (
-                report?.rows.map((r) => (
+                (() => {
+                  const visibleRows = (report?.rows || []).filter(
+                    (r) => roleFilter === 'all' || String(r.employeeRole || '').toLowerCase() === roleFilter.toLowerCase()
+                  );
+                  if (visibleRows.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                          No report rows match the selected role filter.
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return visibleRows.map((r) => {
+                    const roleDef = getRoleDefinition(r.employeeRole);
+                    return (
                   <tr key={r.userId}>
                     <td>
                       <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{r.employeeName}</div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{r.employeeEmail}</div>
                     </td>
-                    <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{r.employeeRole}</td>
+                    <td>
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          padding: '0.16rem 0.5rem',
+                          borderRadius: '999px',
+                          background: roleDef.bg,
+                          color: roleDef.color,
+                          border: `1px solid ${roleDef.border}`,
+                        }}
+                      >
+                        {roleDef.shortLabel}
+                      </span>
+                    </td>
                     <td className="font-mono" style={{ color: 'var(--success)', fontWeight: 700 }}>{r.presentDays}</td>
                     <td className="font-mono" style={{ color: r.absentDays > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{r.absentDays}</td>
                     <td className="font-mono" style={{ color: r.lateDays > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>{r.lateDays}</td>
@@ -259,7 +301,9 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
                       </div>
                     </td>
                   </tr>
-                ))
+                    );
+                  });
+                })()
               )}
             </tbody>
           </table>

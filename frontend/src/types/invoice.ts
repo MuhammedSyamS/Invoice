@@ -329,11 +329,19 @@ export interface Expense {
   lastModifiedAt?: string; // When edited (timestamp)
 }
 
+export type UserRole =
+  | 'Owner'
+  | 'Admin'
+  | 'Accountant'
+  | 'Designer'
+  | 'Employee'
+  | 'Viewer';
+
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: 'Owner' | 'Admin' | 'Accountant' | 'Viewer';
+  role: UserRole;
   status?: 'pending' | 'approved' | 'rejected' | 'active';
   approvedBy?: string;
   approvedAt?: string;
@@ -376,7 +384,7 @@ export interface TeamMember {
   id: string;
   name: string;
   email: string;
-  role: 'Owner' | 'Admin' | 'Accountant' | 'Viewer';
+  role: UserRole;
   status: 'active' | 'invited' | 'pending' | 'approved' | 'rejected';
   joinedDate: string;
   departmentId?: string;

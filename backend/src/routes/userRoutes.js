@@ -24,7 +24,10 @@ const ensureInitialOwner = async () => {
   }
 };
 
-import { recordAudit } from '../middleware/dataProtection.js';
+import { recordAudit, requireOwner } from '../middleware/dataProtection.js';
+
+const ASSIGNABLE_ROLES = ['Admin', 'Accountant', 'Designer', 'Employee', 'Viewer'];
+const ALLOWED_ROLES = ['Owner', ...ASSIGNABLE_ROLES];
 
 // GET /api/users - List all active users with role and approval status
 router.get('/', async (req, res, next) => {
@@ -57,7 +60,9 @@ router.post('/register', async (req, res, next) => {
     const userCount = await User.countDocuments();
     // First user is automatically approved workspace Owner
     const isFirstUser = userCount === 0;
-    const finalRole = isFirstUser ? 'Owner' : (role || 'Admin');
+    const requestedRole = String(role || '').trim();
+    const safeRole = ASSIGNABLE_ROLES.includes(requestedRole) ? requestedRole : 'Employee';
+    const finalRole = isFirstUser ? 'Owner' : safeRole;
     const finalStatus = isFirstUser ? 'approved' : 'pending';
 
     const newUser = await User.create({
@@ -237,6 +242,57 @@ router.patch('/:id/reject', async (req, res, next) => {
         role: user.role,
         status: user.status,
         rejectedReason: user.rejectedReason,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/users/:id/role - Workspace Owner updates a team member's role/designation (e.g. Designer, Employee)
+router.patch('/:id/role', requireOwner, async (req, res, next) => {
+  try {
+    const newRole = String(req.body?.role || '').trim();
+    if (!ASSIGNABLE_ROLES.includes(newRole)) {
+      return res.status(400).json({
+        success: false,
+        error: `Invalid role "${newRole}". Allowed roles: ${ASSIGNABLE_ROLES.join(', ')}.`,
+      });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, error: 'User not found in database.' });
+    }
+    if (user.role === 'Owner') {
+      return res.status(400).json({ success: false, error: 'Workspace Owner role cannot be changed.' });
+    }
+
+    const previousRole = user.role;
+    user.role = newRole;
+    await user.save();
+
+    await recordAudit({
+      action: 'SETTINGS_CHANGE',
+      entityType: 'User',
+      entityId: user._id.toString(),
+      entityIdentifier: `${user.name} (${user.email})`,
+      req,
+      reason: `Role updated from ${previousRole} to ${newRole}`,
+      impact: `User role updated without deleting or altering account history.`,
+      status: 'success',
+      details: { previousRole, newRole, allowedRoles: ALLOWED_ROLES },
+    });
+
+    res.json({
+      success: true,
+      message: `Updated ${user.name}'s role from ${previousRole} to ${newRole}.`,
+      user: {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        status: user.status,
       },
     });
   } catch (err) {

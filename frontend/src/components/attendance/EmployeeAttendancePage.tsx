@@ -7,12 +7,14 @@ import type {
   AttendanceSessionRecord,
 } from '../../types/attendance';
 import { formatTimeInTz, getCurrentMonthStr, getStatusBadgeStyle, getTodayDateStr } from './attendanceHelpers';
+import { ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
 
 export const EmployeeAttendancePage: React.FC = () => {
   const [filterMode, setFilterMode] = useState<'date' | 'month'>('date');
   const [date, setDate] = useState(getTodayDateStr());
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [userId, setUserId] = useState('all');
+  const [roleFilter, setRoleFilter] = useState('all');
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
   const [data, setData] = useState<AttendanceEmployeesResponse | null>(null);
@@ -125,6 +127,16 @@ export const EmployeeAttendancePage: React.FC = () => {
           )}
 
           <div className="form-group">
+            <label className="form-label" htmlFor="emp-role">Role</label>
+            <select id="emp-role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="form-select">
+              <option value="all">All Roles</option>
+              {ROLE_DEFINITIONS.map((r) => (
+                <option key={r.value} value={r.value}>{r.shortLabel}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="form-group">
             <label className="form-label" htmlFor="emp-status">Status</label>
             <select id="emp-status" value={status} onChange={(e) => setStatus(e.target.value)} className="form-select">
               <option value="all">All Statuses</option>
@@ -196,15 +208,43 @@ export const EmployeeAttendancePage: React.FC = () => {
                   </td>
                 </tr>
               ) : (
-                data?.records.map((r) => {
+                (() => {
+                  const visibleRecords = (data?.records || []).filter(
+                    (r) => roleFilter === 'all' || String(r.employeeRole || '').toLowerCase() === roleFilter.toLowerCase()
+                  );
+                  if (visibleRecords.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={8} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                          No matching employee attendance records found for the selected filters.
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return visibleRecords.map((r) => {
                   const badge = getStatusBadgeStyle(r.status);
+                  const roleDef = getRoleDefinition(r.employeeRole);
                   return (
                     <tr key={`${r.userId}-${r.sessionDate}-${r.workSessionId || 'abs'}`}>
                       <td>
                         <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{r.employeeName}</div>
                         <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{r.employeeEmail}</div>
                       </td>
-                      <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{r.employeeRole}</td>
+                      <td>
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            padding: '0.16rem 0.5rem',
+                            borderRadius: '999px',
+                            background: roleDef.bg,
+                            color: roleDef.color,
+                            border: `1px solid ${roleDef.border}`,
+                          }}
+                        >
+                          {roleDef.shortLabel}
+                        </span>
+                      </td>
                       <td className="font-mono">{r.sessionDate}</td>
                       <td className="font-mono">{formatTimeInTz(r.checkInTime, tz)}</td>
                       <td className="font-mono">
@@ -244,7 +284,8 @@ export const EmployeeAttendancePage: React.FC = () => {
                       </td>
                     </tr>
                   );
-                })
+                });
+                })()
               )}
             </tbody>
           </table>
