@@ -19,7 +19,10 @@ const buildUrl = (endpoint: string) => {
 
 const getAuthHeaders = (): Record<string, string> => {
   try {
-    const raw = localStorage.getItem('highphaus_auth_user');
+    // storageService.ts stores auth user under 'highphaus_auth_user_v11'
+    const raw =
+      localStorage.getItem('highphaus_auth_user_v11') ||
+      localStorage.getItem('highphaus_auth_user');
     if (raw) {
       const user = JSON.parse(raw);
       if (user?.email) {
