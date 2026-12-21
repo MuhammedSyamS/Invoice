@@ -131,6 +131,48 @@ export const attendanceApi = {
   getEmployees: (params?: { userId?: string; date?: string; month?: string; status?: string; search?: string }) =>
     request<AttendanceEmployeesResponse>(`/api/attendance/employees${buildQuery(params || {})}`),
 
+  createEmployee: (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+    departmentName?: string;
+  }) =>
+    request<{ id: string; name: string; email: string; role: string; departmentName: string; status: string }>(
+      '/api/attendance/employees',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  updateEmployee: (
+    userId: string,
+    payload: { name?: string; role?: string; departmentName?: string }
+  ) =>
+    request<{ id: string; name: string; email: string; role: string; departmentName: string; status: string }>(
+      `/api/attendance/employees/${encodeURIComponent(userId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    ),
+
+  markEmployeeAttendance: (
+    userId: string,
+    payload: {
+      mode: 'CHECK_IN' | 'CHECK_OUT' | 'MARK_PRESENT';
+      sessionDate?: string;
+      checkInTime?: string;
+      checkOutTime?: string;
+      note?: string;
+    }
+  ) =>
+    request<any>(`/api/attendance/employees/${encodeURIComponent(userId)}/mark`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getEmployeeHistory: (userId: string, params?: { month?: string; status?: string }) =>
     request<AttendanceHistoryResponse>(
       `/api/attendance/employees/${encodeURIComponent(userId)}/history${buildQuery(params || {})}`

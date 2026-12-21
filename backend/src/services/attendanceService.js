@@ -1463,3 +1463,283 @@ export const listAuditEvents = async (organizationId, query = {}) => {
     createdAt: e.createdAt,
   }));
 };
+
+const ASSIGNABLE_EMPLOYEE_ROLES = ['Admin', 'Accountant', 'Designer', 'Employee', 'Viewer'];
+
+/**
+ * Admin creates a new approved employee directly from the Attendance module.
+ * Password is automatically bcrypt-hashed by User model pre-save hook.
+ */
+export const createEmployee = async (organizationId, adminUser, payload = {}, reqMeta = {}) => {
+  const name = String(payload.name || '').trim();
+  const email = String(payload.email || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+  const requestedRole = String(payload.role || 'Designer').trim();
+  const departmentName = String(payload.departmentName || '').trim().slice(0, 100);
+
+  if (!name || name.length < 2) {
+    throw createHttpError(400, 'Employee full name is required (min 2 characters).', 'INVALID_NAME');
+  }
+  if (!email || !email.includes('@') || !email.includes('.')) {
+    throw createHttpError(400, 'A valid work email address is required.', 'INVALID_EMAIL');
+  }
+  if (password.length < 6) {
+    throw createHttpError(400, 'Initial password must be at least 6 characters long.', 'INVALID_PASSWORD');
+  }
+  const role = ASSIGNABLE_EMPLOYEE_ROLES.includes(requestedRole) ? requestedRole : 'Employee';
+
+  const existing = await User.findOne({ email }).lean();
+  if (existing) {
+    throw createHttpError(409, 'An account with this email already exists.', 'DUPLICATE_EMAIL');
+  }
+
+  const created = await User.create({
+    name,
+    email,
+    password, // bcrypt-hashed automatically by User pre-save hook
+    role,
+    departmentName,
+    status: 'approved',
+    approvedBy: adminUser.name || 'Workspace Admin',
+    approvedAt: new Date(),
+  });
+
+  if (organizationId && organizationId !== DEFAULT_ORGANIZATION_ID) {
+    await User.collection.updateOne({ _id: created._id }, { $set: { organizationId } });
+  }
+
+  await recordAttendanceAudit({
+    organizationId,
+    action: 'EMPLOYEE_CREATED',
+    user: adminUser,
+    targetUserId: created._id.toString(),
+    status: 'success',
+    details: { name, email, role, departmentName },
+    reqMeta,
+  });
+
+  return {
+    id: created._id.toString(),
+    name: created.name,
+    email: created.email,
+    role: created.role,
+    departmentName: created.departmentName || '',
+    status: created.status,
+  };
+};
+
+/**
+ * Admin updates an employee's profile / role / designation (never deletes or alters email/password/events).
+ */
+export const updateEmployee = async (organizationId, adminUser, targetUserId, payload = {}, reqMeta = {}) => {
+  const employee = await User.findOne({ _id: targetUserId, ...buildTenantUserFilter(organizationId) });
+  if (!employee) {
+    throw createHttpError(404, 'Employee not found in this organization.', 'EMPLOYEE_NOT_FOUND');
+  }
+
+  const previous = {
+    name: employee.name,
+    role: employee.role,
+    departmentName: employee.departmentName || '',
+  };
+
+  if (payload.name !== undefined) {
+    const cleanName = String(payload.name).trim();
+    if (cleanName.length < 2) {
+      throw createHttpError(400, 'Employee name must be at least 2 characters.', 'INVALID_NAME');
+    }
+    employee.name = cleanName;
+  }
+
+  if (payload.role !== undefined) {
+    const newRole = String(payload.role).trim();
+    if (employee.role === 'Owner' && newRole !== 'Owner') {
+      throw createHttpError(400, 'Workspace Owner role cannot be changed.', 'OWNER_PROTECTED');
+    }
+    if (employee.role !== 'Owner') {
+      if (!ASSIGNABLE_EMPLOYEE_ROLES.includes(newRole)) {
+        throw createHttpError(400, `Invalid role "${newRole}". Allowed: ${ASSIGNABLE_EMPLOYEE_ROLES.join(', ')}.`, 'INVALID_ROLE');
+      }
+      employee.role = newRole;
+    }
+  }
+
+  if (payload.departmentName !== undefined) {
+    employee.departmentName = String(payload.departmentName).trim().slice(0, 100);
+  }
+
+  await employee.save();
+
+  await recordAttendanceAudit({
+    organizationId,
+    action: 'EMPLOYEE_UPDATED',
+    user: adminUser,
+    targetUserId: employee._id.toString(),
+    status: 'success',
+    details: {
+      previous,
+      updated: {
+        name: employee.name,
+        role: employee.role,
+        departmentName: employee.departmentName || '',
+      },
+    },
+    reqMeta,
+  });
+
+  return {
+    id: employee._id.toString(),
+    name: employee.name,
+    email: employee.email,
+    role: employee.role,
+    departmentName: employee.departmentName || '',
+    status: employee.status,
+  };
+};
+
+/**
+ * Admin marks attendance on behalf of an employee while strictly preserving append-only immutability:
+ * - mode === 'CHECK_IN' / 'CHECK_OUT': appends a new server-timestamped attendance_events document (source: 'admin').
+ * - mode === 'MANUAL_ADJUSTMENT': creates a new approved attendance_correction_requests record (for backdated/full-day entries)
+ *   without ever modifying or deleting existing attendance_events documents.
+ */
+export const adminMarkAttendance = async (organizationId, adminUser, targetUserId, payload = {}, reqMeta = {}) => {
+  const employee = await User.findOne({ _id: targetUserId, ...buildTenantUserFilter(organizationId) })
+    .select('-password')
+    .lean();
+  if (!employee) {
+    throw createHttpError(404, 'Employee not found in this organization.', 'EMPLOYEE_NOT_FOUND');
+  }
+
+  const mode = String(payload.mode || 'CHECK_IN').trim().toUpperCase();
+  const rawNote = String(payload.note || '').trim().slice(0, 220);
+  const adminNote = rawNote ? `[Marked by ${adminUser.name}] ${rawNote}` : `[Marked by ${adminUser.name}]`;
+
+  const targetUserCtx = {
+    id: employee._id.toString(),
+    name: employee.name,
+    email: employee.email,
+    role: employee.role || 'Employee',
+  };
+
+  if (mode === 'CHECK_IN') {
+    const result = await recordCheckIn(
+      organizationId,
+      targetUserCtx,
+      { note: adminNote, source: 'admin' },
+      reqMeta
+    );
+    await recordAttendanceAudit({
+      organizationId,
+      action: 'ADMIN_ATTENDANCE_MARKED',
+      user: adminUser,
+      targetUserId: targetUserCtx.id,
+      targetEventId: result.event?._id?.toString() || null,
+      sessionDate: result.event?.sessionDate || null,
+      status: 'success',
+      details: { mode: 'CHECK_IN', note: rawNote },
+      reqMeta,
+    });
+    return { mode: 'CHECK_IN', event: result.event };
+  }
+
+  if (mode === 'CHECK_OUT') {
+    const result = await recordCheckOut(
+      organizationId,
+      targetUserCtx,
+      { note: adminNote, source: 'admin' },
+      reqMeta
+    );
+    await recordAttendanceAudit({
+      organizationId,
+      action: 'ADMIN_ATTENDANCE_MARKED',
+      user: adminUser,
+      targetUserId: targetUserCtx.id,
+      targetEventId: result.event?._id?.toString() || null,
+      sessionDate: result.event?.sessionDate || null,
+      status: 'success',
+      details: { mode: 'CHECK_OUT', note: rawNote },
+      reqMeta,
+    });
+    return { mode: 'CHECK_OUT', event: result.event };
+  }
+
+  if (mode === 'MANUAL_ADJUSTMENT' || mode === 'MARK_PRESENT') {
+    const sessionDate = String(payload.sessionDate || '').trim();
+    if (!isValidDateStr(sessionDate)) {
+      throw createHttpError(400, 'A valid date (YYYY-MM-DD) is required.', 'INVALID_DATE');
+    }
+    const reason = rawNote.length >= 5 ? rawNote : `Attendance marked present by ${adminUser.name}`;
+
+    let requestedCheckInTime = null;
+    let requestedCheckOutTime = null;
+    if (payload.checkInTime) {
+      const dt = new Date(payload.checkInTime);
+      if (Number.isNaN(dt.getTime())) {
+        throw createHttpError(400, 'Invalid check-in time.', 'INVALID_TIME');
+      }
+      requestedCheckInTime = dt;
+    }
+    if (payload.checkOutTime) {
+      const dt = new Date(payload.checkOutTime);
+      if (Number.isNaN(dt.getTime())) {
+        throw createHttpError(400, 'Invalid check-out time.', 'INVALID_TIME');
+      }
+      requestedCheckOutTime = dt;
+    }
+    if (requestedCheckInTime && requestedCheckOutTime && requestedCheckOutTime <= requestedCheckInTime) {
+      throw createHttpError(400, 'Check-out time must be after check-in time.', 'INVALID_TIME_RANGE');
+    }
+
+    const settings = await getSettings(organizationId);
+    const effectiveWorkedMinutes =
+      requestedCheckInTime && requestedCheckOutTime
+        ? Math.max(0, Math.round((requestedCheckOutTime.getTime() - requestedCheckInTime.getTime()) / 60000))
+        : settings.standardShiftMinutes || 480;
+
+    const now = new Date();
+    const adjustment = await AttendanceCorrectionRequest.create({
+      organizationId,
+      userId: targetUserCtx.id,
+      employeeName: targetUserCtx.name,
+      employeeEmail: targetUserCtx.email,
+      sessionDate,
+      requestType: 'MARK_PRESENT',
+      requestedCheckInTime,
+      requestedCheckOutTime,
+      effectiveWorkedMinutes,
+      reason,
+      status: 'approved',
+      reviewedBy: {
+        userId: adminUser.id,
+        name: adminUser.name,
+        email: adminUser.email,
+        role: adminUser.role,
+      },
+      reviewedAt: now,
+      reviewNote: `Marked directly by ${adminUser.name} (append-only adjustment record; original events preserved).`,
+    });
+
+    await recordAttendanceAudit({
+      organizationId,
+      action: 'ADMIN_ATTENDANCE_MARKED',
+      user: adminUser,
+      targetUserId: targetUserCtx.id,
+      targetRequestId: adjustment._id.toString(),
+      sessionDate,
+      status: 'success',
+      details: { mode: 'MARK_PRESENT', effectiveWorkedMinutes, reason },
+      reqMeta,
+    });
+
+    return {
+      mode: 'MARK_PRESENT',
+      adjustment: {
+        id: adjustment._id.toString(),
+        ...adjustment.toObject(),
+      },
+    };
+  }
+
+  throw createHttpError(400, 'Invalid mode. Use CHECK_IN, CHECK_OUT, or MARK_PRESENT.', 'INVALID_MODE');
+};

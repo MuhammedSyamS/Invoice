@@ -18,6 +18,9 @@ router.get('/dashboard', controller.getDashboard);
 
 // Admin & individual employee reporting
 router.get('/employees', requireAttendanceAdmin, controller.getEmployees);
+router.post('/employees', requireAttendanceAdmin, controller.createEmployee);
+router.patch('/employees/:userId', requireAttendanceAdmin, controller.updateEmployee);
+router.post('/employees/:userId/mark', requireAttendanceAdmin, controller.markEmployeeAttendance);
 router.get('/employees/:userId/history', controller.getEmployeeHistory);
 
 router.get('/reports/monthly', controller.getMonthlyReport);

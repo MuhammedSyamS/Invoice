@@ -118,7 +118,7 @@ export const AttendanceModule: React.FC<AttendanceModuleProps> = ({ currentUser,
       {activePage === 'dashboard' && <AttendanceDashboardPage onNavigate={setActivePage} />}
       {activePage === 'mark' && <MarkAttendancePage onNavigate={setActivePage} onNotify={onNotify} />}
       {activePage === 'history' && <AttendanceHistoryPage onRequestCorrection={handleRequestCorrection} />}
-      {activePage === 'employees' && isAdmin && <EmployeeAttendancePage />}
+      {activePage === 'employees' && isAdmin && <EmployeeAttendancePage onNotify={onNotify} />}
       {activePage === 'reports' && <MonthlyReportsPage isAdmin={isAdmin} onNotify={onNotify} />}
       {activePage === 'corrections' && (
         <CorrectionRequestsPage

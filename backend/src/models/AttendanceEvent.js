@@ -105,7 +105,7 @@ const attendanceEventSchema = new mongoose.Schema(
     },
     source: {
       type: String,
-      enum: ['web', 'mobile', 'api'],
+      enum: ['web', 'mobile', 'api', 'admin'],
       default: 'web',
       immutable: true,
     },

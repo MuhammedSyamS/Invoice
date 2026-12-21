@@ -103,6 +103,67 @@ export const getEmployees = async (req, res) => {
   }
 };
 
+export const createEmployee = async (req, res) => {
+  try {
+    const data = await attendanceService.createEmployee(
+      req.attendanceUser.organizationId,
+      req.attendanceUser,
+      req.body || {},
+      getReqMeta(req)
+    );
+    res.status(201).json({
+      success: true,
+      message: `Employee ${data.name} (${data.role}) added with bcrypt-hashed password.`,
+      data,
+    });
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
+export const updateEmployee = async (req, res) => {
+  try {
+    const data = await attendanceService.updateEmployee(
+      req.attendanceUser.organizationId,
+      req.attendanceUser,
+      String(req.params.userId),
+      req.body || {},
+      getReqMeta(req)
+    );
+    res.json({
+      success: true,
+      message: `Updated ${data.name} (${data.role}).`,
+      data,
+    });
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
+export const markEmployeeAttendance = async (req, res) => {
+  try {
+    const data = await attendanceService.adminMarkAttendance(
+      req.attendanceUser.organizationId,
+      req.attendanceUser,
+      String(req.params.userId),
+      req.body || {},
+      getReqMeta(req)
+    );
+    res.status(201).json({
+      success: true,
+      message:
+        data.mode === 'CHECK_IN'
+          ? 'Check-in recorded for employee.'
+          : data.mode === 'CHECK_OUT'
+            ? 'Check-out recorded for employee.'
+            : 'Attendance marked via append-only adjustment record.',
+      data,
+    });
+  } catch (err) {
+    handleError(res, err);
+  }
+};
+
 export const getEmployeeHistory = async (req, res) => {
   try {
     const targetUserId = String(req.params.userId);
