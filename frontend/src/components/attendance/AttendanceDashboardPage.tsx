@@ -32,9 +32,10 @@ import { formatDateTimeInTz, getCurrentMonthStr } from './attendanceHelpers';
 
 interface AttendanceDashboardPageProps {
   onNavigate: (page: AttendanceSubPage) => void;
+  refreshKey?: number;
 }
 
-export const AttendanceDashboardPage: React.FC<AttendanceDashboardPageProps> = ({ onNavigate }) => {
+export const AttendanceDashboardPage: React.FC<AttendanceDashboardPageProps> = ({ onNavigate, refreshKey = 0 }) => {
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [data, setData] = useState<AttendanceDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +55,7 @@ export const AttendanceDashboardPage: React.FC<AttendanceDashboardPageProps> = (
 
   useEffect(() => {
     loadDashboard();
-  }, [loadDashboard]);
+  }, [loadDashboard, refreshKey]);
 
   const kpis = data?.kpis;
   const kpiCards = [

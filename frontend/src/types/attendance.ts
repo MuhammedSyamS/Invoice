@@ -3,6 +3,7 @@ export type AttendanceSubPage =
   | 'mark'
   | 'history'
   | 'employees'
+  | 'calculator'
   | 'reports'
   | 'corrections';
 
@@ -192,13 +193,28 @@ export interface MonthlyReportRow {
   departmentName?: string;
   presentDays: number;
   absentDays: number;
+  fullDays?: number;
+  halfDays?: number;
+  shortDays?: number;
+  openDays?: number;
+  payableDays?: number;
   lateDays: number;
+  totalLateMinutes?: number;
+  totalLateFormatted?: string;
   overnightShifts: number;
   correctedDays: number;
   totalWorkingDays: number;
+  expectedMinutes?: number;
+  expectedHours?: number;
   totalWorkedMinutes: number;
   totalWorkedHours: number;
   totalWorkedFormatted: string;
+  overtimeMinutes?: number;
+  overtimeHours?: number;
+  overtimeFormatted?: string;
+  shortfallMinutes?: number;
+  shortfallHours?: number;
+  shortfallFormatted?: string;
   averageMinutesPerDay: number;
   averageFormattedPerDay: string;
   attendancePercentage: number;
@@ -206,14 +222,23 @@ export interface MonthlyReportRow {
 
 export interface MonthlyReportResponse {
   month: string;
+  startDate?: string;
+  endDate?: string;
+  standardShiftMinutes?: number;
   timezone: string;
   totals: {
     totalEmployees: number;
     totalWorkingDays: number;
+    standardShiftMinutes?: number;
     totalPresentDays: number;
     totalAbsentDays: number;
+    totalFullDays?: number;
+    totalHalfDays?: number;
     totalLateDays: number;
     totalWorkedHours: number;
+    totalOvertimeHours?: number;
+    totalOvertimeFormatted?: string;
+    totalPayableDays?: number;
     averageAttendancePercentage: number;
   };
   rows: MonthlyReportRow[];

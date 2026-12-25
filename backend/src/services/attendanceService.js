@@ -9,6 +9,7 @@ import {
   DEFAULT_TIMEZONE,
   csvCell,
   countWorkingDays,
+  countWorkingDaysInRange,
   evaluateLateness,
   formatDateInTz,
   formatMinutesHuman,
@@ -1087,19 +1088,38 @@ export const getEmployeesAttendance = async (organizationId, query = {}) => {
 };
 
 /**
- * Monthly report per employee with attendance percentage, late count, overnight shifts, and hours.
+ * Monthly or custom date-range attendance calculation per employee.
+ * Computes present/absent/full/half/short days, late minutes, expected/worked/overtime/shortfall hours,
+ * payable day equivalents, and attendance percentage from immutable events + approved correction overlays.
  */
 export const getMonthlyReport = async (organizationId, user, query = {}) => {
   const settings = await getSettings(organizationId);
   const now = new Date();
   const todayStr = formatDateInTz(now, settings.timezone);
   const currentMonth = formatMonthInTz(now, settings.timezone);
-  const monthStr = query.month && isValidMonthStr(query.month) ? query.month : currentMonth;
-  const monthStart = `${monthStr}-01`;
-  const monthEnd = `${monthStr}-31`;
+  const hasCustomRange =
+    query.startDate && query.endDate && isValidDateStr(query.startDate) && isValidDateStr(query.endDate);
 
-  const upToDate = monthStr === currentMonth ? todayStr : null;
-  const totalWorkingDays = Math.max(1, countWorkingDays(monthStr, settings.workingDays, upToDate));
+  const monthStr = query.month && isValidMonthStr(query.month) ? query.month : currentMonth;
+  let rangeStart;
+  let rangeEnd;
+  let totalWorkingDays;
+
+  if (hasCustomRange) {
+    rangeStart = query.startDate <= query.endDate ? query.startDate : query.endDate;
+    rangeEnd = query.startDate <= query.endDate ? query.endDate : query.startDate;
+    const upToDate = rangeEnd > todayStr && rangeStart <= todayStr ? todayStr : null;
+    totalWorkingDays = Math.max(1, countWorkingDaysInRange(rangeStart, rangeEnd, settings.workingDays, upToDate));
+  } else {
+    rangeStart = `${monthStr}-01`;
+    rangeEnd = `${monthStr}-31`;
+    const upToDate = monthStr === currentMonth ? todayStr : null;
+    totalWorkingDays = Math.max(1, countWorkingDays(monthStr, settings.workingDays, upToDate));
+  }
+
+  const standardShiftMinutes = Math.max(60, Number(settings.standardShiftMinutes) || 480);
+  const fullDayThreshold = Math.round(standardShiftMinutes * 0.75);
+  const halfDayThreshold = Math.round(standardShiftMinutes * 0.4);
 
   const empFilter = buildTenantUserFilter(organizationId);
   if (!user.isAdmin) {
@@ -1117,7 +1137,7 @@ export const getMonthlyReport = async (organizationId, user, query = {}) => {
           ? { userId: String(query.userId) }
           : {}
         : { userId: user.id }),
-      sessionDate: { $gte: monthStart, $lte: monthEnd },
+      sessionDate: { $gte: rangeStart, $lte: rangeEnd },
     })
       .sort({ eventTime: 1 })
       .lean(),
@@ -1129,7 +1149,7 @@ export const getMonthlyReport = async (organizationId, user, query = {}) => {
           ? { userId: String(query.userId) }
           : {}
         : { userId: user.id }),
-      sessionDate: { $gte: monthStart, $lte: monthEnd },
+      sessionDate: { $gte: rangeStart, $lte: rangeEnd },
     }).lean(),
   ]);
 
@@ -1153,9 +1173,47 @@ export const getMonthlyReport = async (organizationId, user, query = {}) => {
       const uniqueDaysPresent = new Set(userSessions.map((s) => s.sessionDate)).size;
       const absentDays = Math.max(0, totalWorkingDays - uniqueDaysPresent);
       const lateDays = userSessions.filter((s) => s.isLate).length;
+      const totalLateMinutes = userSessions.reduce((sum, s) => sum + (s.lateByMinutes || 0), 0);
       const overnightShifts = userSessions.filter((s) => s.isOvernight).length;
       const correctedDays = userSessions.filter((s) => s.hasApprovedCorrection).length;
-      const totalWorkedMinutes = userSessions.reduce((sum, s) => sum + (s.workedMinutes || 0), 0);
+
+      let fullDays = 0;
+      let halfDays = 0;
+      let shortDays = 0;
+      let openDays = 0;
+      let overtimeMinutes = 0;
+      let shortfallMinutes = 0;
+      let totalWorkedMinutes = 0;
+
+      for (const s of userSessions) {
+        const mins = Math.max(0, Number(s.workedMinutes) || 0);
+        totalWorkedMinutes += mins;
+
+        if (s.isOpen) {
+          openDays += 1;
+          continue;
+        }
+        if (mins >= fullDayThreshold) {
+          fullDays += 1;
+        } else if (mins >= halfDayThreshold) {
+          halfDays += 1;
+        } else if (mins > 0 || s.hasApprovedCorrection) {
+          // If an approved MARK_PRESENT correction didn't specify timestamps, count it as full day
+          if (s.hasApprovedCorrection && mins === 0) {
+            fullDays += 1;
+          } else {
+            shortDays += 1;
+          }
+        }
+        if (mins > standardShiftMinutes) {
+          overtimeMinutes += mins - standardShiftMinutes;
+        } else if (mins > 0) {
+          shortfallMinutes += standardShiftMinutes - mins;
+        }
+      }
+
+      const expectedMinutes = totalWorkingDays * standardShiftMinutes;
+      const payableDays = Number((fullDays + openDays + halfDays * 0.5).toFixed(1));
       const avgMinutesPerDay = uniqueDaysPresent > 0 ? Math.round(totalWorkedMinutes / uniqueDaysPresent) : 0;
       const attendancePercentage = Number(Math.min(100, (uniqueDaysPresent / totalWorkingDays) * 100).toFixed(1));
 
@@ -1163,30 +1221,52 @@ export const getMonthlyReport = async (organizationId, user, query = {}) => {
         userId: uid,
         employeeName: emp.name,
         employeeEmail: emp.email,
-        employeeRole: emp.role || 'Member',
+        employeeRole: emp.role || 'Employee',
         departmentName: emp.departmentName || '',
         presentDays: uniqueDaysPresent,
         absentDays,
+        fullDays,
+        halfDays,
+        shortDays,
+        openDays,
+        payableDays,
         lateDays,
+        totalLateMinutes,
+        totalLateFormatted: formatMinutesHuman(totalLateMinutes),
         overnightShifts,
         correctedDays,
         totalWorkingDays,
+        expectedMinutes,
+        expectedHours: Number((expectedMinutes / 60).toFixed(2)),
         totalWorkedMinutes,
         totalWorkedHours: Number((totalWorkedMinutes / 60).toFixed(2)),
         totalWorkedFormatted: formatMinutesHuman(totalWorkedMinutes),
+        overtimeMinutes,
+        overtimeHours: Number((overtimeMinutes / 60).toFixed(2)),
+        overtimeFormatted: formatMinutesHuman(overtimeMinutes),
+        shortfallMinutes,
+        shortfallHours: Number((shortfallMinutes / 60).toFixed(2)),
+        shortfallFormatted: formatMinutesHuman(shortfallMinutes),
         averageMinutesPerDay: avgMinutesPerDay,
         averageFormattedPerDay: formatMinutesHuman(avgMinutesPerDay),
         attendancePercentage,
       };
     });
 
+  const totalOvertimeMinutes = rows.reduce((s, r) => s + r.overtimeMinutes, 0);
   const totals = {
     totalEmployees: rows.length,
     totalWorkingDays,
+    standardShiftMinutes,
     totalPresentDays: rows.reduce((s, r) => s + r.presentDays, 0),
     totalAbsentDays: rows.reduce((s, r) => s + r.absentDays, 0),
+    totalFullDays: rows.reduce((s, r) => s + r.fullDays, 0),
+    totalHalfDays: rows.reduce((s, r) => s + r.halfDays, 0),
     totalLateDays: rows.reduce((s, r) => s + r.lateDays, 0),
     totalWorkedHours: Number(rows.reduce((s, r) => s + r.totalWorkedHours, 0).toFixed(2)),
+    totalOvertimeHours: Number((totalOvertimeMinutes / 60).toFixed(2)),
+    totalOvertimeFormatted: formatMinutesHuman(totalOvertimeMinutes),
+    totalPayableDays: Number(rows.reduce((s, r) => s + r.payableDays, 0).toFixed(1)),
     averageAttendancePercentage:
       rows.length > 0
         ? Number((rows.reduce((s, r) => s + r.attendancePercentage, 0) / rows.length).toFixed(1))
@@ -1194,7 +1274,10 @@ export const getMonthlyReport = async (organizationId, user, query = {}) => {
   };
 
   return {
-    month: monthStr,
+    month: hasCustomRange ? `${rangeStart} to ${rangeEnd}` : monthStr,
+    startDate: rangeStart,
+    endDate: rangeEnd,
+    standardShiftMinutes,
     timezone: settings.timezone,
     totals,
     rows,
@@ -1205,18 +1288,26 @@ export const exportMonthlyReportCsv = async (organizationId, user, query = {}, r
   const report = await getMonthlyReport(organizationId, user, query);
 
   const header = [
-    'Month',
+    'Period',
     'Timezone',
     'Employee Name',
     'Email',
     'Role',
     'Working Days',
     'Present Days',
+    'Full Days',
+    'Half Days',
+    'Short Days',
     'Absent Days',
+    'Payable Days',
     'Late Days',
+    'Late Minutes',
     'Overnight Shifts',
     'Approved Corrections',
+    'Expected Hours',
     'Total Worked Hours',
+    'Overtime Hours',
+    'Shortfall Hours',
     'Avg Hours/Day',
     'Attendance %',
   ];
@@ -1232,11 +1323,19 @@ export const exportMonthlyReportCsv = async (organizationId, user, query = {}, r
         r.employeeRole,
         r.totalWorkingDays,
         r.presentDays,
+        r.fullDays,
+        r.halfDays,
+        r.shortDays,
         r.absentDays,
+        r.payableDays,
         r.lateDays,
+        r.totalLateMinutes,
         r.overnightShifts,
         r.correctedDays,
+        r.expectedHours,
         r.totalWorkedHours,
+        r.overtimeHours,
+        r.shortfallHours,
         Number((r.averageMinutesPerDay / 60).toFixed(2)),
         `${r.attendancePercentage}%`,
       ]
@@ -1249,12 +1348,13 @@ export const exportMonthlyReportCsv = async (organizationId, user, query = {}, r
     organizationId,
     action: 'REPORT_EXPORTED',
     user,
-    details: { month: report.month, rowCount: report.rows.length, filters: query },
+    details: { period: report.month, rowCount: report.rows.length, filters: query },
     reqMeta,
   });
 
+  const safeFile = report.month.replace(/[^a-zA-Z0-9_-]/g, '_');
   return {
-    filename: `attendance-report-${report.month}.csv`,
+    filename: `attendance-report-${safeFile}.csv`,
     csv: lines.join('\r\n'),
   };
 };

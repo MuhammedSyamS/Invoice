@@ -7,6 +7,7 @@ import { ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
 
 interface MonthlyReportsPageProps {
   isAdmin: boolean;
+  refreshKey?: number;
   onNotify?: (type: 'success' | 'error' | 'info', title: string, message: string) => void;
 }
 
@@ -20,7 +21,7 @@ const WEEKDAY_LABELS = [
   { day: 6, label: 'Sat' },
 ];
 
-export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin, onNotify }) => {
+export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin, refreshKey = 0, onNotify }) => {
   const [month, setMonth] = useState(getCurrentMonthStr());
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
@@ -49,7 +50,7 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
 
   useEffect(() => {
     loadReport();
-  }, [loadReport]);
+  }, [loadReport, refreshKey]);
 
   const handleExport = async () => {
     setExporting(true);
@@ -220,11 +221,13 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
                 <th>Employee</th>
                 <th>Role</th>
                 <th>Present</th>
+                <th>Full / Half</th>
                 <th>Absent</th>
                 <th>Late</th>
                 <th>Overnight</th>
-                <th>Corrections</th>
                 <th>Total Hours</th>
+                <th>OT Hours</th>
+                <th>Payable Days</th>
                 <th>Avg / Day</th>
                 <th>Attendance %</th>
               </tr>
@@ -232,13 +235,13 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
             <tbody>
               {loading && !report ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={12} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
                     Loading monthly report...
                   </td>
                 </tr>
               ) : (report?.rows.length || 0) === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                  <td colSpan={12} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
                     No report rows available for {month}.
                   </td>
                 </tr>
@@ -250,7 +253,7 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
                   if (visibleRows.length === 0) {
                     return (
                       <tr>
-                        <td colSpan={10} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                        <td colSpan={12} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
                           No report rows match the selected role filter.
                         </td>
                       </tr>
@@ -280,11 +283,19 @@ export const MonthlyReportsPage: React.FC<MonthlyReportsPageProps> = ({ isAdmin,
                       </span>
                     </td>
                     <td className="font-mono" style={{ color: 'var(--success)', fontWeight: 700 }}>{r.presentDays}</td>
+                    <td className="font-mono" style={{ fontSize: '0.78rem' }}>
+                      <span style={{ color: 'var(--success)' }}>{r.fullDays ?? r.presentDays}F</span>
+                      {' / '}
+                      <span style={{ color: (r.halfDays ?? 0) > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>{r.halfDays ?? 0}H</span>
+                    </td>
                     <td className="font-mono" style={{ color: r.absentDays > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>{r.absentDays}</td>
                     <td className="font-mono" style={{ color: r.lateDays > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>{r.lateDays}</td>
                     <td className="font-mono" style={{ color: r.overnightShifts > 0 ? '#a78bfa' : 'var(--text-muted)' }}>{r.overnightShifts}</td>
-                    <td className="font-mono">{r.correctedDays}</td>
                     <td className="font-mono" style={{ fontWeight: 600 }}>{r.totalWorkedFormatted}</td>
+                    <td className="font-mono" style={{ color: (r.overtimeHours ?? 0) > 0 ? 'var(--success)' : 'var(--text-muted)' }}>
+                      +{(r.overtimeHours ?? 0)}h
+                    </td>
+                    <td className="font-mono" style={{ fontWeight: 700 }}>{r.payableDays ?? r.presentDays}</td>
                     <td className="font-mono">{r.averageFormattedPerDay}</td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>

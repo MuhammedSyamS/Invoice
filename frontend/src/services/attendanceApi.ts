@@ -178,10 +178,10 @@ export const attendanceApi = {
       `/api/attendance/employees/${encodeURIComponent(userId)}/history${buildQuery(params || {})}`
     ),
 
-  getMonthlyReport: (params?: { month?: string; userId?: string; search?: string }) =>
+  getMonthlyReport: (params?: { month?: string; startDate?: string; endDate?: string; userId?: string; search?: string }) =>
     request<MonthlyReportResponse>(`/api/attendance/reports/monthly${buildQuery(params || {})}`),
 
-  exportMonthlyReportCsv: async (params?: { month?: string; userId?: string; search?: string }) => {
+  exportMonthlyReportCsv: async (params?: { month?: string; startDate?: string; endDate?: string; userId?: string; search?: string }) => {
     try {
       const res = await fetch(buildUrl(`/api/attendance/reports/monthly/export${buildQuery(params || {})}`), {
         headers: { ...getAuthHeaders() },

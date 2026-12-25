@@ -162,6 +162,34 @@ export const countWorkingDays = (monthStr, workingDays = [1, 2, 3, 4, 5, 6], upT
 };
 
 /**
+ * Counts working days inclusively between two YYYY-MM-DD dates (capped at optional upToDateStr).
+ */
+export const countWorkingDaysInRange = (startDateStr, endDateStr, workingDays = [1, 2, 3, 4, 5, 6], upToDateStr = null) => {
+  if (!isValidDateStr(startDateStr) || !isValidDateStr(endDateStr) || startDateStr > endDateStr) {
+    return 0;
+  }
+  const wdSet = new Set(Array.isArray(workingDays) && workingDays.length > 0 ? workingDays : [1, 2, 3, 4, 5, 6]);
+  const [sy, sm, sd] = startDateStr.split('-').map(Number);
+  const [ey, em, ed] = endDateStr.split('-').map(Number);
+  const effectiveEndStr = upToDateStr && upToDateStr < endDateStr ? upToDateStr : endDateStr;
+  const cursor = new Date(Date.UTC(sy, sm - 1, sd));
+  const endDt = new Date(Date.UTC(ey, em - 1, ed));
+
+  let count = 0;
+  while (cursor <= endDt) {
+    const y = cursor.getUTCFullYear();
+    const m = String(cursor.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(cursor.getUTCDate()).padStart(2, '0');
+    const str = `${y}-${m}-${d}`;
+    if (str > effectiveEndStr) break;
+    if (wdSet.has(cursor.getUTCDay())) count += 1;
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+    if (count > 400) break; // safety cap
+  }
+  return count;
+};
+
+/**
  * Escapes CSV cell values and guards against spreadsheet formula injection.
  */
 export const csvCell = (val) => {

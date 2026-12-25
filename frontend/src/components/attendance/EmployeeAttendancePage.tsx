@@ -23,10 +23,11 @@ import { formatTimeInTz, getCurrentMonthStr, getStatusBadgeStyle, getTodayDateSt
 import { ASSIGNABLE_ROLES, ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
 
 interface EmployeeAttendancePageProps {
+  refreshKey?: number;
   onNotify?: (type: 'success' | 'error' | 'info', title: string, message: string) => void;
 }
 
-export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ onNotify }) => {
+export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ refreshKey = 0, onNotify }) => {
   const [filterMode, setFilterMode] = useState<'date' | 'month'>('date');
   const [date, setDate] = useState(getTodayDateStr());
   const [month, setMonth] = useState(getCurrentMonthStr());
@@ -93,7 +94,7 @@ export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ 
 
   useEffect(() => {
     loadEmployees();
-  }, [loadEmployees]);
+  }, [loadEmployees, refreshKey]);
 
   const openEmployeeHistory = async (record: AttendanceSessionRecord) => {
     setSelectedEmp({ id: record.userId, name: record.employeeName, email: record.employeeEmail });
