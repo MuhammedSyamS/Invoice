@@ -1,0 +1,35 @@
+{
+  "id": "/",
+  "name": "Highphaus Invoicing & Billing SaaS",
+  "short_name": "Highphaus",
+  "description": "Highphaus Creative Digital Marketing Agency Invoicing, Billing, Expenses, Debt Ledger & Attendance SaaS.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "categories": ["business", "finance", "productivity"],
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
