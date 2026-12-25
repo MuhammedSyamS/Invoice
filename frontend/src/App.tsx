@@ -1818,8 +1818,8 @@ export const App: React.FC = () => {
           </button>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <div style={{ width: '26px', height: '26px', borderRadius: '4px', background: '#ffffff', padding: '2px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <img src="/favicon.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+            <div style={{ width: '26px', height: '26px', borderRadius: '5px', overflow: 'hidden', background: '#D20001', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <img src="/favicon.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             </div>
             <span style={{ fontSize: '0.9rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               {settings.companyName || 'HIGHPHAUS'}

@@ -317,15 +317,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 width: '36px',
                 height: '36px',
                 borderRadius: '8px',
-                background: '#ffffff',
-                padding: '4px',
+                overflow: 'hidden',
+                background: '#D20001',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                flexShrink: 0,
               }}
             >
-              <img src="/favicon.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              <img src="/favicon.png" alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             </div>
             <div>
               <div style={{ fontWeight: 800, fontSize: '1.1rem', color: 'var(--text-primary)', letterSpacing: '0.02em' }}>

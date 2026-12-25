@@ -7,7 +7,7 @@
  * - Stale-while-revalidate for same-origin static assets (JS, CSS, icons, images).
  */
 
-const CACHE_VERSION = 'highphaus-pwa-v1';
+const CACHE_VERSION = 'highphaus-pwa-v2';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PRECACHE_URLS = [
   '/',
@@ -17,7 +17,7 @@ const PRECACHE_URLS = [
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
   '/favicon.png',
-  '/favicon.svg',
+  '/highphaus-wolf-pine.jpg',
 ];
 
 self.addEventListener('install', (event) => {

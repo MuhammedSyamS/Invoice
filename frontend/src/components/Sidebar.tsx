@@ -134,18 +134,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 width: '32px',
                 height: '32px',
                 borderRadius: '6px',
-                background: '#ffffff',
-                padding: '4px',
+                overflow: 'hidden',
+                background: '#D20001',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.2)',
+                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.25)',
+                flexShrink: 0,
               }}
             >
               <img
                 src="/favicon.png"
                 alt="Logo"
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             </div>
             <div>
