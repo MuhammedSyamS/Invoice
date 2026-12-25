@@ -20,7 +20,7 @@ import type {
   AttendanceSessionRecord,
 } from '../../types/attendance';
 import { formatTimeInTz, getCurrentMonthStr, getStatusBadgeStyle, getTodayDateStr } from './attendanceHelpers';
-import { ASSIGNABLE_ROLES, ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
+import { ROLE_GROUPS, ROLE_DEFINITIONS, getRoleDefinition } from '../../constants/roles';
 
 interface EmployeeAttendancePageProps {
   refreshKey?: number;
@@ -49,7 +49,7 @@ export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ 
   const [showAddModal, setShowAddModal] = useState(false);
   const [addName, setAddName] = useState('');
   const [addEmail, setAddEmail] = useState('');
-  const [addRole, setAddRole] = useState('Designer');
+  const [addRole, setAddRole] = useState('Graphic Designer');
   const [addDept, setAddDept] = useState('');
   const [addPassword, setAddPassword] = useState('');
   const [addError, setAddError] = useState<string | null>(null);
@@ -112,7 +112,7 @@ export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ 
   const openAddEmployee = () => {
     setAddName('');
     setAddEmail('');
-    setAddRole('Designer');
+    setAddRole('Graphic Designer');
     setAddDept('');
     setAddPassword('');
     setAddError(null);
@@ -594,10 +594,14 @@ export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ 
                     onChange={(e) => setAddRole(e.target.value)}
                     className="form-select"
                   >
-                    {ASSIGNABLE_ROLES.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label}
-                      </option>
+                    {ROLE_GROUPS.map((group) => (
+                      <optgroup key={group.key} label={group.label}>
+                        {group.items.map((r) => (
+                          <option key={r.value} value={r.value}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </div>
@@ -682,10 +686,14 @@ export const EmployeeAttendancePage: React.FC<EmployeeAttendancePageProps> = ({ 
                     onChange={(e) => setEditRole(e.target.value)}
                     className="form-select"
                   >
-                    {ASSIGNABLE_ROLES.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label}
-                      </option>
+                    {ROLE_GROUPS.map((group) => (
+                      <optgroup key={group.key} label={group.label}>
+                        {group.items.map((r) => (
+                          <option key={r.value} value={r.value}>
+                            {r.label}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 )}

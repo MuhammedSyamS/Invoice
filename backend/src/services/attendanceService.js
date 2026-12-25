@@ -1564,7 +1564,27 @@ export const listAuditEvents = async (organizationId, query = {}) => {
   }));
 };
 
-const ASSIGNABLE_EMPLOYEE_ROLES = ['Admin', 'Accountant', 'Designer', 'Employee', 'Viewer'];
+const ASSIGNABLE_EMPLOYEE_ROLES = [
+  'Admin',
+  'Accountant',
+  'Founder',
+  'HR',
+  'Developer',
+  'Script Writer',
+  'Video Editor',
+  'Graphic Designer',
+  'Performance Marketing',
+  'Designer',
+  'Employee',
+  'Developer Intern',
+  'HR Intern',
+  'Script Writer Intern',
+  'Video Editor Intern',
+  'Graphic Designer Intern',
+  'Performance Marketing Intern',
+  'Intern',
+  'Viewer',
+];
 
 /**
  * Admin creates a new approved employee directly from the Attendance module.

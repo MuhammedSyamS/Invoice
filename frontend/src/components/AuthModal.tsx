@@ -18,7 +18,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { apiService } from '../services/apiService';
-import { ASSIGNABLE_ROLES } from '../constants/roles';
+import { ROLE_GROUPS } from '../constants/roles';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -620,10 +620,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     className="form-select"
                     style={{ paddingLeft: '2.5rem' }}
                   >
-                    {ASSIGNABLE_ROLES.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label} ({r.description})
-                      </option>
+                    {ROLE_GROUPS.map((group) => (
+                      <optgroup key={group.key} label={group.label}>
+                        {group.items.map((r) => (
+                          <option key={r.value} value={r.value}>
+                            {r.label} ({r.description})
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </div>

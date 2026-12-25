@@ -16,7 +16,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { CI } from './ClearableInput';
-import { ASSIGNABLE_ROLES, ROLE_DEFINITIONS, getRoleDefinition } from '../constants/roles';
+import { ROLE_GROUPS, ROLE_DEFINITIONS, getRoleDefinition } from '../constants/roles';
 import { apiService } from '../services/apiService';
 import {
   getStoredRegisteredUsers,
@@ -45,7 +45,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [invitePassword, setInvitePassword] = useState('');
-  const [role, setRole] = useState<TeamMember['role']>('Designer');
+  const [role, setRole] = useState<TeamMember['role']>('Graphic Designer');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [activeTab, setActiveTab] = useState<'members' | 'pending' | 'audit'>('members');
   const [dbUsers, setDbUsers] = useState<any[]>([]);
@@ -467,30 +467,37 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
 
         return (
         <>
-          {/* Role Filter Pills */}
-          <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <button
-              type="button"
-              onClick={() => setRoleFilter('all')}
-              className={`btn btn-sm ${roleFilter === 'all' ? 'btn-primary' : 'btn-outline'}`}
-            >
-              All Roles ({allUsers.length})
-            </button>
-            {ROLE_DEFINITIONS.map((rd) => {
-              const count = allUsers.filter((u) => String(u.role || '').toLowerCase() === rd.value.toLowerCase()).length;
-              const active = roleFilter === rd.value;
-              return (
-                <button
-                  key={rd.value}
-                  type="button"
-                  onClick={() => setRoleFilter(rd.value)}
-                  className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
-                  title={rd.description}
-                >
-                  {rd.shortLabel} ({count})
-                </button>
-              );
-            })}
+          {/* Role Filter Bar */}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={() => setRoleFilter('all')}
+                className={`btn btn-sm ${roleFilter === 'all' ? 'btn-primary' : 'btn-outline'}`}
+              >
+                All ({allUsers.length})
+              </button>
+              <select
+                aria-label="Filter by role or designation"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                className="form-select"
+                style={{ width: 'auto', minWidth: '220px', height: '32px', fontSize: '0.8rem' }}
+              >
+                <option value="all">All Roles &amp; Designations ({allUsers.length})</option>
+                {ROLE_DEFINITIONS.map((rd) => {
+                  const count = allUsers.filter((u) => String(u.role || '').toLowerCase() === rd.value.toLowerCase()).length;
+                  return (
+                    <option key={rd.value} value={rd.value}>
+                      {rd.label} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+              Showing {filteredUsers.length} of {allUsers.length} team member{allUsers.length === 1 ? '' : 's'}
+            </span>
           </div>
 
           <div className="table-container responsive-desktop-table">
@@ -560,10 +567,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                             border: `1px solid ${roleDef.border}`,
                           }}
                         >
-                          {ASSIGNABLE_ROLES.map((r) => (
-                            <option key={r.value} value={r.value} style={{ color: 'var(--text-primary)', background: 'var(--bg-card)' }}>
-                              {r.shortLabel}
-                            </option>
+                          {ROLE_GROUPS.map((group) => (
+                            <optgroup key={group.key} label={group.label} style={{ color: 'var(--text-primary)', background: 'var(--bg-card)' }}>
+                              {group.items.map((r) => (
+                                <option key={r.value} value={r.value} style={{ color: 'var(--text-primary)', background: 'var(--bg-card)' }}>
+                                  {r.label}
+                                </option>
+                              ))}
+                            </optgroup>
                           ))}
                         </select>
                       ) : (
@@ -727,10 +738,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       className="form-select"
                       style={{ height: '34px', fontSize: '0.8rem' }}
                     >
-                      {ASSIGNABLE_ROLES.map((r) => (
-                        <option key={r.value} value={r.value}>
-                          {r.label}
-                        </option>
+                      {ROLE_GROUPS.map((group) => (
+                        <optgroup key={group.key} label={group.label}>
+                          {group.items.map((r) => (
+                            <option key={r.value} value={r.value}>
+                              {r.label}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   </div>
@@ -1000,10 +1015,14 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   onChange={(e) => setRole(e.target.value as TeamMember['role'])}
                   className="form-select"
                 >
-                  {ASSIGNABLE_ROLES.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label} — {r.description}
-                    </option>
+                  {ROLE_GROUPS.map((group) => (
+                    <optgroup key={group.key} label={group.label}>
+                      {group.items.map((r) => (
+                        <option key={r.value} value={r.value}>
+                          {r.label} — {r.description}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>

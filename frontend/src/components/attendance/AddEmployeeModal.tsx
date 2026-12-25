@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserPlus, X } from 'lucide-react';
 import { attendanceApi } from '../../services/attendanceApi';
-import { ASSIGNABLE_ROLES } from '../../constants/roles';
+import { ROLE_GROUPS } from '../../constants/roles';
 
 interface AddEmployeeModalProps {
   isOpen: boolean;
@@ -12,7 +12,7 @@ interface AddEmployeeModalProps {
 export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onClose, onCreated }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Designer');
+  const [role, setRole] = useState('Graphic Designer');
   const [departmentName, setDepartmentName] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
       const created = res.data;
       setName('');
       setEmail('');
-      setRole('Designer');
+      setRole('Graphic Designer');
       setDepartmentName('');
       setPassword('');
       onCreated(created);
@@ -108,10 +108,14 @@ export const AddEmployeeModal: React.FC<AddEmployeeModalProps> = ({ isOpen, onCl
                 onChange={(e) => setRole(e.target.value)}
                 className="form-select"
               >
-                {ASSIGNABLE_ROLES.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
+                {ROLE_GROUPS.map((group) => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.items.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </div>

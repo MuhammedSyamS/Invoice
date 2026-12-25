@@ -26,7 +26,27 @@ const ensureInitialOwner = async () => {
 
 import { recordAudit, requireOwner } from '../middleware/dataProtection.js';
 
-const ASSIGNABLE_ROLES = ['Admin', 'Accountant', 'Designer', 'Employee', 'Viewer'];
+const ASSIGNABLE_ROLES = [
+  'Admin',
+  'Accountant',
+  'Founder',
+  'HR',
+  'Developer',
+  'Script Writer',
+  'Video Editor',
+  'Graphic Designer',
+  'Performance Marketing',
+  'Designer',
+  'Employee',
+  'Developer Intern',
+  'HR Intern',
+  'Script Writer Intern',
+  'Video Editor Intern',
+  'Graphic Designer Intern',
+  'Performance Marketing Intern',
+  'Intern',
+  'Viewer',
+];
 const ALLOWED_ROLES = ['Owner', ...ASSIGNABLE_ROLES];
 
 // GET /api/users - List all active users with role and approval status
