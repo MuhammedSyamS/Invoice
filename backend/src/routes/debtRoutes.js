@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Debt } from '../models/Debt.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -83,7 +84,7 @@ router.post('/', async (req, res) => {
     }
 
     const dataToSave = {
-      ...payload,
+      ...stripMongoMeta(payload),
       id,
       initialAmount,
       paidAmount,

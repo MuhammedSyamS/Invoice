@@ -4,6 +4,7 @@ import { Department } from '../models/Department.js';
 import { User } from '../models/User.js';
 import { Expense } from '../models/Expense.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -100,7 +101,7 @@ router.post('/', async (req, res) => {
       { id: cleanId },
       {
         $set: {
-          ...data,
+          ...stripMongoMeta(data),
           id: cleanId,
           code: cleanCode,
           name: data.name.trim(),

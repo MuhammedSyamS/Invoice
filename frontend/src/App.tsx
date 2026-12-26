@@ -508,29 +508,6 @@ export const App: React.FC = () => {
     finalizedInvoice.lastModifiedBy = actorName;
     finalizedInvoice.lastModifiedAt = new Date().toISOString();
 
-    let updated: Invoice[];
-    if (exists) {
-      updated = invoices.map((i) => (i.id === finalizedInvoice.id ? finalizedInvoice : i));
-      addToast('success', 'Invoice Updated', `Invoice ${finalizedInvoice.invoiceNumber} updated.`);
-      recordAuditLog({
-        userName: actorName,
-        action: 'Invoice Updated',
-        entityType: 'Invoice',
-        entityId: finalizedInvoice.id,
-        details: `Updated invoice ${finalizedInvoice.invoiceNumber} (${currencySymbol}${finalizedInvoice.total}).`,
-      });
-    } else {
-      updated = [finalizedInvoice, ...invoices];
-      addToast('success', 'Invoice Issued', `Invoice ${finalizedInvoice.invoiceNumber} generated.`);
-      recordAuditLog({
-        userName: actorName,
-        action: 'Invoice Created',
-        entityType: 'Invoice',
-        entityId: finalizedInvoice.id,
-        details: `Issued invoice ${finalizedInvoice.invoiceNumber} to ${finalizedInvoice.clientCompany} (${currencySymbol}${finalizedInvoice.total}).`,
-      });
-    }
-
     // SAVE DIRECTLY TO MONGODB DATABASE
     const saveRes = await apiService.saveInvoice(finalizedInvoice);
     if (!saveRes || saveRes.success === false) {
@@ -538,10 +515,34 @@ export const App: React.FC = () => {
       return;
     }
 
+    const savedInvoice: Invoice = saveRes.data ? { ...finalizedInvoice, ...saveRes.data } : finalizedInvoice;
+    let updated: Invoice[];
+    if (exists) {
+      updated = invoices.map((i) => (i.id === savedInvoice.id ? savedInvoice : i));
+      addToast('success', 'Invoice Updated', `Invoice ${savedInvoice.invoiceNumber} updated.`);
+      recordAuditLog({
+        userName: actorName,
+        action: 'Invoice Updated',
+        entityType: 'Invoice',
+        entityId: savedInvoice.id,
+        details: `Updated invoice ${savedInvoice.invoiceNumber} (${currencySymbol}${savedInvoice.total}).`,
+      });
+    } else {
+      updated = [savedInvoice, ...invoices];
+      addToast('success', 'Invoice Issued', `Invoice ${savedInvoice.invoiceNumber} generated.`);
+      recordAuditLog({
+        userName: actorName,
+        action: 'Invoice Created',
+        entityType: 'Invoice',
+        entityId: savedInvoice.id,
+        details: `Issued invoice ${savedInvoice.invoiceNumber} to ${savedInvoice.clientCompany} (${currencySymbol}${savedInvoice.total}).`,
+      });
+    }
+
     setInvoices(updated);
     saveInvoices(updated);
-    if (viewingInvoice && viewingInvoice.id === finalizedInvoice.id) {
-      setViewingInvoice(finalizedInvoice);
+    if (viewingInvoice && viewingInvoice.id === savedInvoice.id) {
+      setViewingInvoice(savedInvoice);
     }
     setAuditLogs(getStoredAuditLogs());
     setIsCreatingInvoice(false);

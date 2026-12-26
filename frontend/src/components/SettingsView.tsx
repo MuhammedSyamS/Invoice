@@ -782,7 +782,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="form-group">
               <label className="form-label">PAN Number</label>
-              <CI type="text" value={formData.panNumber || (formData as any).pan || ''} onChange={(e) => handleChange('panNumber', e.target.value)} onClear={() => handleChange('panNumber', '')} className="form-input font-mono" placeholder="AAACH9042K" />
+              <CI
+                type="text"
+                value={formData.panNumber ?? (formData as any).pan ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFormData((prev) => ({ ...prev, panNumber: val, pan: val } as any));
+                }}
+                onClear={() => setFormData((prev) => ({ ...prev, panNumber: '', pan: '' } as any))}
+                className="form-input font-mono"
+                placeholder="AAACH9042K"
+              />
             </div>
           </div>
 

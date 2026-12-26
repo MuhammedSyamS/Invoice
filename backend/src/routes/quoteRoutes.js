@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Quote } from '../models/Quote.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -44,7 +45,7 @@ router.post('/', async (req, res) => {
 
     const quote = await Quote.findOneAndUpdate(
       { id: data.id },
-      { $set: { ...data, isDeleted: false } },
+      { $set: { ...stripMongoMeta(data), isDeleted: false } },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
     res.json({ success: true, data: quote });

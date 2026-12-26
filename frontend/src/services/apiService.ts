@@ -101,6 +101,16 @@ const safeFetch = async (endpoint: string, options?: RequestInit) => {
   }
 };
 
+const stripMeta = <T extends Record<string, any>>(payload: T): Record<string, any> => {
+  const clean: Record<string, any> = { ...(payload || {}) };
+  // Never send immutable MongoDB metadata back in $set update payloads
+  delete clean._id;
+  delete clean.__v;
+  delete clean.createdAt;
+  delete clean.updatedAt;
+  return clean;
+};
+
 export const apiService = {
   // Health
   checkHealth: async () => {
@@ -124,9 +134,17 @@ export const apiService = {
     quotes?: Quote[];
     recurring?: RecurringTemplate[];
   }) => {
+    const cleanPayload: Record<string, any> = {};
+    for (const [key, val] of Object.entries(payload)) {
+      if (Array.isArray(val)) {
+        cleanPayload[key] = val.map((item) => stripMeta(item as Record<string, any>));
+      } else if (val && typeof val === 'object') {
+        cleanPayload[key] = stripMeta(val as Record<string, any>);
+      }
+    }
     return safeFetch('/api/sync/seed', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(cleanPayload),
     });
   },
 
@@ -135,7 +153,7 @@ export const apiService = {
   saveInvoice: async (invoice: Invoice) =>
     safeFetch('/api/invoices', {
       method: 'POST',
-      body: JSON.stringify(invoice),
+      body: JSON.stringify(stripMeta(invoice)),
     }),
   deleteInvoice: async (id: string, reason?: string) =>
     safeFetch(`/api/invoices/${encodeURIComponent(id)}`, {
@@ -152,7 +170,7 @@ export const apiService = {
   saveBill: async (bill: Bill) =>
     safeFetch('/api/bills', {
       method: 'POST',
-      body: JSON.stringify(bill),
+      body: JSON.stringify(stripMeta(bill)),
     }),
   deleteBill: async (id: string, reason?: string) =>
     safeFetch(`/api/bills/${encodeURIComponent(id)}`, {
@@ -169,7 +187,7 @@ export const apiService = {
   saveClient: async (client: Client) =>
     safeFetch('/api/clients', {
       method: 'POST',
-      body: JSON.stringify(client),
+      body: JSON.stringify(stripMeta(client)),
     }),
   deleteClient: async (id: string, reason?: string) =>
     safeFetch(`/api/clients/${encodeURIComponent(id)}`, {
@@ -186,7 +204,7 @@ export const apiService = {
   saveProduct: async (product: Product) =>
     safeFetch('/api/products', {
       method: 'POST',
-      body: JSON.stringify(product),
+      body: JSON.stringify(stripMeta(product)),
     }),
   deleteProduct: async (id: string, reason?: string) =>
     safeFetch(`/api/products/${encodeURIComponent(id)}`, {
@@ -203,7 +221,7 @@ export const apiService = {
   saveCategory: async (category: Category) =>
     safeFetch('/api/categories', {
       method: 'POST',
-      body: JSON.stringify(category),
+      body: JSON.stringify(stripMeta(category)),
     }),
   deleteCategory: async (id: string, reason?: string) =>
     safeFetch(`/api/categories/${encodeURIComponent(id)}`, {
@@ -220,7 +238,7 @@ export const apiService = {
   savePayment: async (payment: Payment) =>
     safeFetch('/api/payments', {
       method: 'POST',
-      body: JSON.stringify(payment),
+      body: JSON.stringify(stripMeta(payment)),
     }),
   deletePayment: async (id: string, reason?: string) =>
     safeFetch(`/api/payments/${encodeURIComponent(id)}`, {
@@ -237,7 +255,7 @@ export const apiService = {
   saveExpense: async (expense: Expense) =>
     safeFetch('/api/expenses', {
       method: 'POST',
-      body: JSON.stringify(expense),
+      body: JSON.stringify(stripMeta(expense)),
     }),
   deleteExpense: async (id: string, reason?: string) =>
     safeFetch(`/api/expenses/${encodeURIComponent(id)}`, {
@@ -266,7 +284,7 @@ export const apiService = {
   saveDepartment: async (department: Department) =>
     safeFetch('/api/departments', {
       method: 'POST',
-      body: JSON.stringify(department),
+      body: JSON.stringify(stripMeta(department)),
     }),
   deleteDepartment: async (id: string, reason?: string) =>
     safeFetch(`/api/departments/${encodeURIComponent(id)}`, {
@@ -291,7 +309,7 @@ export const apiService = {
   saveDebt: async (debt: Debt) =>
     safeFetch('/api/debts', {
       method: 'POST',
-      body: JSON.stringify(debt),
+      body: JSON.stringify(stripMeta(debt)),
     }),
   recordDebtRepayment: async (
     id: string,
@@ -316,25 +334,18 @@ export const apiService = {
 
   // Settings
   getSettings: async () => safeFetch('/api/settings'),
-  saveSettings: async (settings: BusinessSettings) => {
-    const cleanPayload: Record<string, any> = { ...settings };
-    // Never send immutable MongoDB metadata back in $set update payloads
-    delete cleanPayload._id;
-    delete cleanPayload.__v;
-    delete cleanPayload.createdAt;
-    delete cleanPayload.updatedAt;
-    return safeFetch('/api/settings', {
+  saveSettings: async (settings: BusinessSettings) =>
+    safeFetch('/api/settings', {
       method: 'PUT',
-      body: JSON.stringify(cleanPayload),
-    });
-  },
+      body: JSON.stringify(stripMeta(settings)),
+    }),
 
   // Quotes
   getQuotes: async () => safeFetch('/api/quotes'),
   saveQuote: async (quote: Quote) =>
     safeFetch('/api/quotes', {
       method: 'POST',
-      body: JSON.stringify(quote),
+      body: JSON.stringify(stripMeta(quote)),
     }),
   deleteQuote: async (id: string, reason?: string) =>
     safeFetch(`/api/quotes/${encodeURIComponent(id)}`, {
@@ -349,17 +360,11 @@ export const apiService = {
   // Recurring Templates
   getRecurring: async () => safeFetch('/api/recurring'),
   getRecurringSummary: async () => safeFetch('/api/recurring/summary'),
-  saveRecurring: async (item: RecurringTemplate) => {
-    const clean: Record<string, any> = { ...item };
-    delete clean._id;
-    delete clean.__v;
-    delete clean.createdAt;
-    delete clean.updatedAt;
-    return safeFetch('/api/recurring', {
+  saveRecurring: async (item: RecurringTemplate) =>
+    safeFetch('/api/recurring', {
       method: 'POST',
-      body: JSON.stringify(clean),
-    });
-  },
+      body: JSON.stringify(stripMeta(item)),
+    }),
   toggleRecurring: async (id: string, patch: { status?: 'active' | 'paused'; autoGenerate?: boolean }) =>
     safeFetch(`/api/recurring/${encodeURIComponent(id)}/toggle`, {
       method: 'PATCH',

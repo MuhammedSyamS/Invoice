@@ -2,6 +2,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Product } from '../models/Product.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -29,7 +30,7 @@ router.post('/', async (req, res) => {
 
     const product = await Product.findOneAndUpdate(
       { id: data.id },
-      { $set: { ...data, isDeleted: false } },
+      { $set: { ...stripMongoMeta(data), isDeleted: false } },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
     res.json({ success: true, data: product });

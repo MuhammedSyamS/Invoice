@@ -4,6 +4,7 @@ import { Bill } from '../models/Bill.js';
 import { Payment } from '../models/Payment.js';
 import { calculateAuthoritativeBillFinancials } from '../utils/finance.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -34,6 +35,8 @@ router.post('/', async (req, res) => {
 
     const queryIds = [data.id].filter(Boolean);
     if (data._id) queryIds.push(String(data._id));
+    const existingDoc = await Bill.findOne({ id: data.id }).select('_id').lean();
+    if (existingDoc?._id) queryIds.push(String(existingDoc._id));
 
     const existingPayments = await Payment.find({
       documentType: 'bill',
@@ -41,7 +44,7 @@ router.post('/', async (req, res) => {
       isDeleted: { $ne: true },
     });
 
-    const finalizedData = calculateAuthoritativeBillFinancials(data, existingPayments);
+    const finalizedData = stripMongoMeta(calculateAuthoritativeBillFinancials(data, existingPayments));
 
     const bill = await Bill.findOneAndUpdate(
       { id: data.id },

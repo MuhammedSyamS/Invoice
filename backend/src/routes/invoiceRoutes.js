@@ -4,6 +4,7 @@ import { Invoice } from '../models/Invoice.js';
 import { Payment } from '../models/Payment.js';
 import { calculateAuthoritativeInvoiceFinancials } from '../utils/finance.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -51,6 +52,8 @@ router.post('/', async (req, res) => {
     // Look up existing payments for this invoice to authoritatively calculate ledger balance
     const queryIds = [data.id].filter(Boolean);
     if (data._id) queryIds.push(String(data._id));
+    const existingDoc = await Invoice.findOne({ id: data.id }).select('_id').lean();
+    if (existingDoc?._id) queryIds.push(String(existingDoc._id));
 
     const existingPayments = await Payment.find({
       documentType: 'invoice',
@@ -58,7 +61,7 @@ router.post('/', async (req, res) => {
       isDeleted: { $ne: true },
     });
 
-    const finalizedData = calculateAuthoritativeInvoiceFinancials(data, existingPayments);
+    const finalizedData = stripMongoMeta(calculateAuthoritativeInvoiceFinancials(data, existingPayments));
 
     const invoice = await Invoice.findOneAndUpdate(
       { id: data.id },
@@ -82,6 +85,8 @@ router.put('/:id', async (req, res) => {
 
     const queryIds = [id, data.id].filter(Boolean);
     if (data._id) queryIds.push(String(data._id));
+    const existingDoc = await Invoice.findOne({ id }).select('_id').lean();
+    if (existingDoc?._id) queryIds.push(String(existingDoc._id));
 
     const existingPayments = await Payment.find({
       documentType: 'invoice',
@@ -89,7 +94,7 @@ router.put('/:id', async (req, res) => {
       isDeleted: { $ne: true },
     });
 
-    const finalizedData = calculateAuthoritativeInvoiceFinancials(data, existingPayments);
+    const finalizedData = stripMongoMeta(calculateAuthoritativeInvoiceFinancials(data, existingPayments));
 
     const invoice = await Invoice.findOneAndUpdate(
       { id },

@@ -13,6 +13,7 @@ import { Recurring } from '../models/Recurring.js';
 import { Department } from '../models/Department.js';
 import { Debt } from '../models/Debt.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -73,7 +74,7 @@ router.post('/seed', async (req, res) => {
         ...departments.map((dept) =>
           Department.findOneAndUpdate(
             { id: dept.id },
-            { $set: { ...dept, isDeleted: false } },
+            { $set: { ...stripMongoMeta(dept), isDeleted: false } },
             { upsert: true, new: true }
           )
         )
@@ -83,7 +84,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(invoices) && invoices.length > 0) {
       operations.push(
         ...invoices.map((inv) =>
-          Invoice.findOneAndUpdate({ id: inv.id }, { $set: { ...inv, isDeleted: false } }, { upsert: true, new: true })
+          Invoice.findOneAndUpdate({ id: inv.id }, { $set: { ...stripMongoMeta(inv), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -91,7 +92,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(bills) && bills.length > 0) {
       operations.push(
         ...bills.map((b) =>
-          Bill.findOneAndUpdate({ id: b.id }, { $set: { ...b, isDeleted: false } }, { upsert: true, new: true })
+          Bill.findOneAndUpdate({ id: b.id }, { $set: { ...stripMongoMeta(b), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -99,7 +100,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(clients) && clients.length > 0) {
       operations.push(
         ...clients.map((c) =>
-          Client.findOneAndUpdate({ id: c.id }, { $set: { ...c, isDeleted: false } }, { upsert: true, new: true })
+          Client.findOneAndUpdate({ id: c.id }, { $set: { ...stripMongoMeta(c), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -107,7 +108,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(products) && products.length > 0) {
       operations.push(
         ...products.map((p) =>
-          Product.findOneAndUpdate({ id: p.id }, { $set: { ...p, isDeleted: false } }, { upsert: true, new: true })
+          Product.findOneAndUpdate({ id: p.id }, { $set: { ...stripMongoMeta(p), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -115,7 +116,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(categories) && categories.length > 0) {
       operations.push(
         ...categories.map((cat) =>
-          Category.findOneAndUpdate({ id: cat.id }, { $set: { ...cat, isDeleted: false } }, { upsert: true, new: true })
+          Category.findOneAndUpdate({ id: cat.id }, { $set: { ...stripMongoMeta(cat), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -123,7 +124,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(payments) && payments.length > 0) {
       operations.push(
         ...payments.map((pmt) =>
-          Payment.findOneAndUpdate({ id: pmt.id }, { $set: { ...pmt, isDeleted: false } }, { upsert: true, new: true })
+          Payment.findOneAndUpdate({ id: pmt.id }, { $set: { ...stripMongoMeta(pmt), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -131,7 +132,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(expenses) && expenses.length > 0) {
       operations.push(
         ...expenses.map((exp) =>
-          Expense.findOneAndUpdate({ id: exp.id }, { $set: { ...exp, isDeleted: false } }, { upsert: true, new: true })
+          Expense.findOneAndUpdate({ id: exp.id }, { $set: { ...stripMongoMeta(exp), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -139,7 +140,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(quotes) && quotes.length > 0) {
       operations.push(
         ...quotes.map((q) =>
-          Quote.findOneAndUpdate({ id: q.id }, { $set: { ...q, isDeleted: false } }, { upsert: true, new: true })
+          Quote.findOneAndUpdate({ id: q.id }, { $set: { ...stripMongoMeta(q), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -147,7 +148,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(recurring) && recurring.length > 0) {
       operations.push(
         ...recurring.map((r) =>
-          Recurring.findOneAndUpdate({ id: r.id }, { $set: { ...r, isDeleted: false } }, { upsert: true, new: true })
+          Recurring.findOneAndUpdate({ id: r.id }, { $set: { ...stripMongoMeta(r), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -155,7 +156,7 @@ router.post('/seed', async (req, res) => {
     if (Array.isArray(debts) && debts.length > 0) {
       operations.push(
         ...debts.map((d) =>
-          Debt.findOneAndUpdate({ id: d.id }, { $set: { ...d, isDeleted: false } }, { upsert: true, new: true })
+          Debt.findOneAndUpdate({ id: d.id }, { $set: { ...stripMongoMeta(d), isDeleted: false } }, { upsert: true, new: true })
         )
       );
     }
@@ -164,7 +165,7 @@ router.post('/seed', async (req, res) => {
       operations.push(
         Setting.findOneAndUpdate(
           { id: 'global_settings' },
-          { $set: settings },
+          { $set: stripMongoMeta(settings) },
           { upsert: true, new: true }
         )
       );
