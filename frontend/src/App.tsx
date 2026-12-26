@@ -17,6 +17,7 @@ import { ReportsView } from './components/ReportsView';
 import { EnterpriseAnalyticsView } from './components/EnterpriseAnalyticsView';
 import { SaaSBillingView } from './components/SaaSBillingView';
 import { QuotesList } from './components/QuotesList';
+import { RecurringList } from './components/RecurringList';
 import { SettingsView } from './components/SettingsView';
 import { TeamManagementView } from './components/TeamManagementView';
 import { DebtManagementView } from './components/DebtManagementView';
@@ -112,7 +113,7 @@ export const App: React.FC = () => {
   const [expenses, setExpenses] = useState<Expense[]>(() => getStoredExpenses());
   const [expenseCategories, setExpenseCategories] = useState<string[]>(() => getStoredExpenseCategories());
   const [quotes, setQuotes] = useState<Quote[]>(() => getStoredQuotes());
-  const [_recurring, setRecurring] = useState<RecurringTemplate[]>(() => getStoredRecurring());
+  const [recurring, setRecurring] = useState<RecurringTemplate[]>(() => getStoredRecurring());
   const [settings, setSettings] = useState<BusinessSettings>(() => getStoredSettings());
   const [subscription, setSubscription] = useState<SaaSSubscriptionState>(() => getStoredSubscription());
   const [team, setTeam] = useState<TeamMember[]>(() => getStoredTeam());
@@ -1494,6 +1495,96 @@ export const App: React.FC = () => {
   };
 
   // --------------------------------------------------------------------------
+  // MONTHLY AUTO-INVOICE & RECURRING HANDLERS
+  // --------------------------------------------------------------------------
+  const handleAddRecurring = async (template: RecurringTemplate) => {
+    const res = await apiService.saveRecurring(template);
+    if (!res || res.success === false) {
+      addToast('error', 'Database Error', res?.error || 'Failed to save monthly auto-invoice setup.');
+      return;
+    }
+    const saved = res.data || template;
+    const updated = [saved, ...recurring.filter((r) => r.id !== saved.id)];
+    setRecurring(updated);
+    saveRecurring(updated);
+    addToast('success', 'Auto-Invoice Saved', `Monthly schedule configured for ${saved.clientCompany || saved.clientName}.`);
+  };
+
+  const handleToggleRecurring = async (
+    templateId: string,
+    patch: { status?: 'active' | 'paused'; autoGenerate?: boolean }
+  ) => {
+    const res = await apiService.toggleRecurring(templateId, patch);
+    if (!res || res.success === false) {
+      addToast('error', 'Update Failed', res?.error || 'Could not update auto-invoice contract.');
+      return;
+    }
+    const updated = recurring.map((r) => (r.id === templateId ? { ...r, ...res.data } : r));
+    setRecurring(updated);
+    saveRecurring(updated);
+    addToast('success', 'Schedule Updated', 'Recurring invoice contract updated.');
+  };
+
+  const handleDeleteRecurring = async (templateId: string) => {
+    if (!window.confirm('Archive this recurring auto-invoice contract? Existing generated invoices remain safe and untouched.')) return;
+    const res = await apiService.deleteRecurring(templateId, 'Archived by user');
+    if (!res || res.success === false) {
+      addToast('error', 'Archive Failed', res?.error || 'Could not archive contract.');
+      return;
+    }
+    const updated = recurring.filter((r) => r.id !== templateId);
+    setRecurring(updated);
+    saveRecurring(updated);
+    addToast('info', 'Contract Archived', 'Auto-invoice contract safely archived. Generated invoices stay preserved.');
+  };
+
+  const handleGenerateSingleRecurring = async (template: RecurringTemplate) => {
+    const res = await apiService.generateSingleRecurring(template.id, true);
+    if (!res || res.success === false) {
+      addToast('error', 'Generation Failed', res?.error || 'Could not generate invoice.');
+      return;
+    }
+    const createdInv = res.data?.invoice;
+    const nextDue = res.data?.nextDueDate;
+    if (createdInv) {
+      const nextInvoices = [createdInv, ...invoices.filter((i) => i.id !== createdInv.id)];
+      setInvoices(nextInvoices);
+      saveInvoices(nextInvoices);
+    }
+    if (nextDue) {
+      const updatedRec = recurring.map((r) =>
+        r.id === template.id ? { ...r, nextDueDate: nextDue, lastGeneratedDate: createdInv?.issueDate } : r
+      );
+      setRecurring(updatedRec);
+      saveRecurring(updatedRec);
+    }
+    addToast('success', 'Invoice Generated', `Created ${createdInv?.invoiceNumber || 'new invoice'} for ${template.clientCompany || template.clientName}.`);
+  };
+
+  const handleGenerateDueRecurring = async () => {
+    const res = await apiService.generateDueRecurring(false);
+    if (!res || res.success === false) {
+      addToast('error', 'Batch Generation Failed', res?.error || 'Could not generate due invoices.');
+      return;
+    }
+    const generatedList: Invoice[] = Array.isArray(res.data?.generated) ? res.data.generated : [];
+    if (generatedList.length > 0) {
+      const nextInvoices = [...generatedList, ...invoices];
+      setInvoices(nextInvoices);
+      saveInvoices(nextInvoices);
+      // Reload recurring list to reflect advanced nextDueDate values
+      const recRes = await apiService.getRecurring();
+      if (recRes?.success && Array.isArray(recRes.data)) {
+        setRecurring(recRes.data);
+        saveRecurring(recRes.data);
+      }
+      addToast('success', 'Auto-Invoices Generated', `Generated ${generatedList.length} due invoice(s) automatically.`);
+    } else {
+      addToast('info', 'No Due Invoices', 'All scheduled contracts are already up to date.');
+    }
+  };
+
+  // --------------------------------------------------------------------------
   // MAIN CONTENT ROUTER
   // --------------------------------------------------------------------------
   const renderMainContent = () => {
@@ -1747,6 +1838,21 @@ export const App: React.FC = () => {
             onAddMember={handleAddTeamMember}
             onDeleteMember={handleDeleteTeamMember}
             onRefreshTeam={() => setTeam(getStoredTeam())}
+          />
+        );
+
+      case 'recurring':
+        return (
+          <RecurringList
+            recurring={recurring}
+            clients={clients}
+            invoices={invoices}
+            settings={settings}
+            onGenerateInvoice={handleGenerateSingleRecurring}
+            onGenerateAllDue={handleGenerateDueRecurring}
+            onAddRecurring={handleAddRecurring}
+            onToggleRecurring={handleToggleRecurring}
+            onDeleteRecurring={handleDeleteRecurring}
           />
         );
 

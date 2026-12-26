@@ -25,6 +25,7 @@ import auditRoutes from './routes/auditRoutes.js';
 import departmentRoutes from './routes/departmentRoutes.js';
 import debtRoutes from './routes/debtRoutes.js';
 import attendanceRoutes from './routes/attendanceRoutes.js';
+import { generateDueRecurringInvoices } from './services/recurringService.js';
 import { authenticateUser } from './middleware/dataProtection.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -161,6 +162,20 @@ if (process.env.NODE_ENV !== 'test') {
       console.log(`[Backend Server] Highphaus SaaS API running on http://localhost:${PORT}`);
       console.log(`[Backend Server] NODE_ENV=${process.env.NODE_ENV || 'development'}`);
       console.log(`[Backend Server] CORS allowed origins: ${allowedOrigins.join(', ')}`);
+
+      // Safe hourly auto-billing check: ONLY generates invoices for templates with autoGenerate === true
+      const runAutoBillingCheck = async () => {
+        try {
+          const result = await generateDueRecurringInvoices({ autoOnly: true, actorName: 'Auto-Billing Scheduler' });
+          if (result.generatedCount > 0) {
+            console.log(`[Auto-Billing] Generated ${result.generatedCount} due monthly invoice(s).`);
+          }
+        } catch (err) {
+          console.error('[Auto-Billing] Check skipped due to error:', err.message);
+        }
+      };
+      setTimeout(runAutoBillingCheck, 15000);
+      setInterval(runAutoBillingCheck, 60 * 60 * 1000);
     });
   });
 }

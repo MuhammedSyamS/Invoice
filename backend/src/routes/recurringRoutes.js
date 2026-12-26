@@ -2,6 +2,13 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { Recurring } from '../models/Recurring.js';
 import { recordAudit } from '../middleware/dataProtection.js';
+import {
+  computeNextDueDate,
+  generateDueRecurringInvoices,
+  generateInvoiceFromTemplate,
+  getRecurringSummary,
+  getTodayInTz,
+} from '../services/recurringService.js';
 
 const router = express.Router();
 
@@ -21,17 +28,92 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET live "How much amount we want to get" summary & client breakdown
+router.get('/summary', async (req, res) => {
+  try {
+    const summary = await getRecurringSummary();
+    res.json({ success: true, data: summary });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST generate all due recurring invoices immediately (duplicate-proof)
+router.post('/generate-due', async (req, res) => {
+  try {
+    const autoOnly = req.body?.autoOnly === true;
+    const actorName = req.user?.name || req.body?.actorName || 'Admin';
+    const result = await generateDueRecurringInvoices({ autoOnly, actorName, req });
+    res.json({ success: true, data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // POST upsert recurring template
 router.post('/', async (req, res) => {
   try {
-    const data = req.body;
+    const data = { ...(req.body || {}) };
     if (!data.id) return res.status(400).json({ success: false, error: 'Template ID is required' });
+    delete data._id;
+    delete data.__v;
+    delete data.createdAt;
+    delete data.updatedAt;
+
+    if (!data.nextDueDate) {
+      data.nextDueDate = computeNextDueDate(getTodayInTz(), data.frequency || 'monthly', data.billingDay || 1);
+    }
 
     const template = await Recurring.findOneAndUpdate(
       { id: data.id },
       { $set: { ...data, isDeleted: false } },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
+    res.json({ success: true, data: template });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// POST generate a single invoice immediately from a template
+router.post('/:id/generate', async (req, res) => {
+  try {
+    const template = await Recurring.findOne({ ...buildRecurringQuery(req.params.id), isDeleted: { $ne: true } }).lean();
+    if (!template) return res.status(404).json({ success: false, error: 'Recurring template not found' });
+
+    const actorName = req.user?.name || req.body?.actorName || 'Admin';
+    const force = req.body?.force !== false; // Manual click always generates unless explicitly disabled
+    const result = await generateInvoiceFromTemplate(template, {
+      issueDate: getTodayInTz(),
+      actorName,
+      req,
+      force,
+    });
+    if (result.skipped) {
+      return res.status(409).json({ success: false, error: result.reason });
+    }
+    res.status(201).json({ success: true, data: result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// PATCH toggle active/paused or autoGenerate on/off
+router.patch('/:id/toggle', async (req, res) => {
+  try {
+    const template = await Recurring.findOne({ ...buildRecurringQuery(req.params.id), isDeleted: { $ne: true } });
+    if (!template) return res.status(404).json({ success: false, error: 'Recurring template not found' });
+
+    if (req.body?.status === 'active' || req.body?.status === 'paused') {
+      template.status = req.body.status;
+    }
+    if (typeof req.body?.autoGenerate === 'boolean') {
+      template.autoGenerate = req.body.autoGenerate;
+    }
+    template.lastModifiedBy = req.user?.name || 'Admin';
+    template.lastModifiedAt = new Date().toISOString();
+    await template.save();
+
     res.json({ success: true, data: template });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

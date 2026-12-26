@@ -22,6 +22,7 @@ import {
   UserCheck,
   Landmark,
   Clock,
+  Repeat,
 } from 'lucide-react';
 
 import type { AuthUser } from '../types/invoice';
@@ -30,6 +31,7 @@ export type NavTab =
   | 'dashboard'
   | 'analytics'
   | 'invoices'
+  | 'recurring'
   | 'bills'
   | 'customers'
   | 'products'
@@ -90,6 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       title: 'SALES & BILLING',
       items: [
         { id: 'invoices' as NavTab, label: 'Invoices', icon: FileText },
+        { id: 'recurring' as NavTab, label: 'Auto-Invoices', icon: Repeat },
         { id: 'bills' as NavTab, label: 'Quick Bills & POS', icon: Receipt },
         { id: 'quotes' as NavTab, label: 'Proposals & Quotes', icon: FileCheck },
         { id: 'customers' as NavTab, label: 'Customers', icon: Users },

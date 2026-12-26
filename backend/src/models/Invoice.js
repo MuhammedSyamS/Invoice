@@ -59,6 +59,8 @@ const invoiceSchema = new mongoose.Schema(
     categoryName: { type: String },
     departmentId: { type: String, default: null, index: true },
     departmentName: { type: String, default: '' },
+    recurringTemplateId: { type: String, default: undefined, index: true },
+    recurringPeriod: { type: String, default: undefined, index: true },
     terms: { type: String, default: '' },
     paymentTermsDays: { type: Number },
     notes: { type: String, default: '' },
@@ -106,6 +108,19 @@ const invoiceSchema = new mongoose.Schema(
 
 import applySoftDelete from '../utils/softDeletePlugin.js';
 applySoftDelete(invoiceSchema);
+
+// Prevent duplicate auto-generated invoices for the same recurring template & billing period
+invoiceSchema.index(
+  { recurringTemplateId: 1, recurringPeriod: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      recurringTemplateId: { $type: 'string' },
+      recurringPeriod: { $type: 'string' },
+    },
+    name: 'uniq_recurring_template_period',
+  }
+);
 
 export const Invoice = mongoose.model('Invoice', invoiceSchema);
 

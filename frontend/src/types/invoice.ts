@@ -1,7 +1,7 @@
 export type InvoiceStatus = 'draft' | 'sent' | 'partially_paid' | 'overdue' | 'paid' | 'cancelled';
 export type BillStatus = 'paid' | 'partially_paid' | 'unpaid' | 'cancelled';
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted';
-export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'annually';
+export type Frequency = 'weekly' | 'monthly' | 'quarterly' | 'annually' | 'yearly';
 
 export type PaymentMethod =
   | 'Cash'
@@ -290,9 +290,15 @@ export interface RecurringTemplate {
   frequency: Frequency;
   items: LineItem[];
   amount: number;
+  taxRate?: number;
+  paymentTermsDays?: number;
+  billingDay?: number;
+  autoGenerate?: boolean;
   currency: string;
   nextDueDate: string;
   lastGeneratedDate?: string;
+  lastGeneratedPeriod?: string;
+  notes?: string;
   status: 'active' | 'paused';
 }
 

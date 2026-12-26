@@ -348,10 +348,32 @@ export const apiService = {
 
   // Recurring Templates
   getRecurring: async () => safeFetch('/api/recurring'),
-  saveRecurring: async (item: RecurringTemplate) =>
-    safeFetch('/api/recurring', {
+  getRecurringSummary: async () => safeFetch('/api/recurring/summary'),
+  saveRecurring: async (item: RecurringTemplate) => {
+    const clean: Record<string, any> = { ...item };
+    delete clean._id;
+    delete clean.__v;
+    delete clean.createdAt;
+    delete clean.updatedAt;
+    return safeFetch('/api/recurring', {
       method: 'POST',
-      body: JSON.stringify(item),
+      body: JSON.stringify(clean),
+    });
+  },
+  toggleRecurring: async (id: string, patch: { status?: 'active' | 'paused'; autoGenerate?: boolean }) =>
+    safeFetch(`/api/recurring/${encodeURIComponent(id)}/toggle`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  generateSingleRecurring: async (id: string, force = true) =>
+    safeFetch(`/api/recurring/${encodeURIComponent(id)}/generate`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+  generateDueRecurring: async (autoOnly = false) =>
+    safeFetch('/api/recurring/generate-due', {
+      method: 'POST',
+      body: JSON.stringify({ autoOnly }),
     }),
   deleteRecurring: async (id: string, reason?: string) =>
     safeFetch(`/api/recurring/${encodeURIComponent(id)}`, {
