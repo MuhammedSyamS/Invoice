@@ -7,7 +7,7 @@
  * - Stale-while-revalidate for same-origin static assets (JS, CSS, icons, images).
  */
 
-const CACHE_VERSION = 'highphaus-pwa-v2';
+const CACHE_VERSION = 'highphaus-pwa-v3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const PRECACHE_URLS = [
   '/',
@@ -90,7 +90,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: Stale-while-revalidate
+  // Hashed JS/CSS bundles: Network-first so deployed fixes take effect immediately
+  const isCodeBundle = /\.(js|mjs|css)(\?|$)/.test(url.pathname);
+  if (isCodeBundle) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
+          }
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+
+  // Same-origin static media/fonts: Stale-while-revalidate
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

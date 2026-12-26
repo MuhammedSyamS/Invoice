@@ -334,11 +334,14 @@ export const apiService = {
 
   // Settings
   getSettings: async () => safeFetch('/api/settings'),
-  saveSettings: async (settings: BusinessSettings) =>
-    safeFetch('/api/settings', {
+  saveSettings: async (settings: BusinessSettings) => {
+    const clean = stripMeta(settings);
+    delete clean.id;
+    return safeFetch('/api/settings', {
       method: 'PUT',
-      body: JSON.stringify(stripMeta(settings)),
-    }),
+      body: JSON.stringify(clean),
+    });
+  },
 
   // Quotes
   getQuotes: async () => safeFetch('/api/quotes'),

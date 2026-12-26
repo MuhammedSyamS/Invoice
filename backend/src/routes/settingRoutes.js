@@ -1,5 +1,6 @@
 import express from 'express';
 import { Setting } from '../models/Setting.js';
+import { stripMongoMeta } from '../utils/sanitize.js';
 
 const router = express.Router();
 
@@ -11,17 +12,38 @@ router.get('/', async (req, res) => {
     }
     res.json({ success: true, data: settings });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    res.status(500).json({ success: false, error: err.message || 'Failed to load settings.' });
   }
 });
 
 const upsertSettings = async (req, res) => {
   try {
-    const cleanBody = { ...(req.body || {}) };
-    delete cleanBody._id;
-    delete cleanBody.__v;
-    delete cleanBody.createdAt;
-    delete cleanBody.updatedAt;
+    const cleanBody = stripMongoMeta(req.body);
+    // Never allow overwriting the singleton document identifier
+    delete cleanBody.id;
+
+    // Keep legacy and current field aliases in sync safely
+    if (Object.prototype.hasOwnProperty.call(cleanBody, 'panNumber')) {
+      cleanBody.pan = cleanBody.panNumber ?? '';
+    } else if (Object.prototype.hasOwnProperty.call(cleanBody, 'pan')) {
+      cleanBody.panNumber = cleanBody.pan ?? '';
+    }
+
+    if (Object.prototype.hasOwnProperty.call(cleanBody, 'accountName')) {
+      cleanBody.accountHolderName = cleanBody.accountName ?? '';
+    } else if (Object.prototype.hasOwnProperty.call(cleanBody, 'accountHolderName')) {
+      cleanBody.accountName = cleanBody.accountHolderName ?? '';
+    }
+
+    // Coerce numeric defaults safely so empty strings/NaN never break saves
+    if (Object.prototype.hasOwnProperty.call(cleanBody, 'defaultTaxRate')) {
+      const n = Number(cleanBody.defaultTaxRate);
+      cleanBody.defaultTaxRate = Number.isFinite(n) ? n : 0;
+    }
+    if (Object.prototype.hasOwnProperty.call(cleanBody, 'defaultPaymentTermsDays')) {
+      const n = Number(cleanBody.defaultPaymentTermsDays);
+      cleanBody.defaultPaymentTermsDays = Number.isFinite(n) ? n : 0;
+    }
 
     const settings = await Setting.findOneAndUpdate(
       { id: 'global_settings' },
@@ -30,7 +52,8 @@ const upsertSettings = async (req, res) => {
     );
     res.json({ success: true, data: settings });
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    console.error('[Settings] Save error:', err.message);
+    res.status(500).json({ success: false, error: err.message || 'Failed to save settings.' });
   }
 };
 

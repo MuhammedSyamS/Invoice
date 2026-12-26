@@ -192,7 +192,7 @@ export const App: React.FC = () => {
           }
 
           // 8. Settings synced from MongoDB
-          if (cloud.settings && cloud.settings.companyName) {
+          if (cloud.settings && typeof cloud.settings === 'object' && cloud.settings.id) {
             setSettings(cloud.settings);
             saveSettings(cloud.settings);
           }
@@ -602,7 +602,11 @@ export const App: React.FC = () => {
     };
 
     // Save updated invoice to MongoDB
-    await apiService.saveInvoice(updatedInvoice);
+    const invSaveRes = await apiService.saveInvoice(updatedInvoice);
+    if (!invSaveRes || invSaveRes.success === false) {
+      addToast('error', 'Database Error', invSaveRes?.error || 'Payment was recorded, but updating invoice status failed.');
+      return;
+    }
 
     const updated = invoices.map((inv) => (inv.id === invoiceId ? updatedInvoice : inv));
     setInvoices(updated);
@@ -1389,11 +1393,16 @@ export const App: React.FC = () => {
   // QUOTE & SUBSCRIPTION HANDLERS
   // --------------------------------------------------------------------------
   const handleAddQuote = async (quote: Quote) => {
-    const updated = [quote, ...quotes];
+    const saveRes = await apiService.saveQuote(quote);
+    if (!saveRes || saveRes.success === false) {
+      addToast('error', 'Database Error', saveRes?.error || 'Failed to save quotation to MongoDB.');
+      return;
+    }
+    const savedQuote = saveRes.data ? { ...quote, ...saveRes.data } : quote;
+    const updated = [savedQuote, ...quotes];
     setQuotes(updated);
     saveQuotes(updated);
-    await apiService.saveQuote(quote);
-    addToast('success', 'Quote Created', `Quotation ${quote.quoteNumber} issued and saved to MongoDB.`);
+    addToast('success', 'Quote Created', `Quotation ${savedQuote.quoteNumber} issued and saved to MongoDB.`);
   };
 
   const handleConvertQuoteToInvoice = async (quote: Quote) => {
@@ -1429,18 +1438,28 @@ export const App: React.FC = () => {
       createdAt: new Date().toISOString(),
     };
 
+    const convertedQuote: Quote = { ...quote, status: 'converted' as const };
+    const quoteRes = await apiService.saveQuote(convertedQuote);
+    if (!quoteRes || quoteRes.success === false) {
+      addToast('error', 'Database Error', quoteRes?.error || 'Failed to update quote status in MongoDB.');
+      return;
+    }
+    const invRes = await apiService.saveInvoice(newInvoice);
+    if (!invRes || invRes.success === false) {
+      addToast('error', 'Database Error', invRes?.error || 'Failed to create converted invoice in MongoDB.');
+      return;
+    }
+    const savedInvoice = invRes.data ? { ...newInvoice, ...invRes.data } : newInvoice;
+
     const updatedQuotes = quotes.map((q) => (q.id === quote.id ? { ...q, status: 'converted' as const } : q));
     setQuotes(updatedQuotes);
     saveQuotes(updatedQuotes);
-    const convertedQuote: Quote = { ...quote, status: 'converted' as const };
-    await apiService.saveQuote(convertedQuote);
 
-    const updatedInvoices = [newInvoice, ...invoices];
+    const updatedInvoices = [savedInvoice, ...invoices];
     setInvoices(updatedInvoices);
     saveInvoices(updatedInvoices);
-    await apiService.saveInvoice(newInvoice);
 
-    setEditingInvoice(newInvoice);
+    setEditingInvoice(savedInvoice);
     setActiveTab('invoices');
     addToast('success', 'Quote Converted', `Converted ${quote.quoteNumber} into active invoice.`);
   };

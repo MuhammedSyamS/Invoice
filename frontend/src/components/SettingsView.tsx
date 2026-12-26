@@ -82,6 +82,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const [formData, setFormData] = useState<BusinessSettings>(settings);
   const [prevSettings, setPrevSettings] = useState<BusinessSettings>(settings);
+  const [isDirty, setIsDirty] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [activeTab, setActiveTab] = useState<
     'all' | 'financials' | 'profile' | 'pdf-design' | 'categories' | 'expense-categories' | 'banking' | 'taxes' | 'danger'
@@ -301,19 +304,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   if (settings !== prevSettings) {
     setPrevSettings(settings);
-    setFormData(settings);
+    // Preserve unsaved user edits if background cloud sync resolves while typing
+    if (!isDirty) {
+      setFormData(settings);
+    }
   }
 
   const handleChange = (field: keyof BusinessSettings, value: any) => {
+    setIsDirty(true);
+    setSaveError(null);
+    setSavedSuccess(false);
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const ok = await onSaveSettings(formData);
-    if (ok !== false) {
-      setSavedSuccess(true);
-      setTimeout(() => setSavedSuccess(false), 3000);
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      const ok = await onSaveSettings(formData);
+      if (ok !== false) {
+        setIsDirty(false);
+        setSavedSuccess(true);
+        setTimeout(() => setSavedSuccess(false), 3000);
+      } else {
+        setSaveError('Could not save settings to the database. Please check your connection and try again.');
+      }
+    } catch (err: any) {
+      setSaveError(err?.message || 'Unexpected error while saving settings.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -330,6 +351,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = reader.result as string;
+      setIsDirty(true);
+      setSaveError(null);
+      setSavedSuccess(false);
       setFormData((prev) => ({
         ...prev,
         logoUrl: dataUrl,
@@ -340,6 +364,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleRemoveLogo = () => {
+    setIsDirty(true);
+    setSaveError(null);
+    setSavedSuccess(false);
     setFormData((prev) => ({
       ...prev,
       logoUrl: '',
@@ -348,6 +375,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleResetDefaultLogo = () => {
+    setIsDirty(true);
+    setSaveError(null);
+    setSavedSuccess(false);
     setFormData((prev) => ({
       ...prev,
       logoUrl: '',
@@ -357,6 +387,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleClearBusinessFields = () => {
     if (window.confirm('Are you sure you want to clear all business profile, contact, and banking details? Fields will be set to blank.')) {
+      setIsDirty(true);
+      setSaveError(null);
+      setSavedSuccess(false);
       setFormData({
         ...BLANK_SETTINGS,
         currency: formData.currency || 'INR',
@@ -388,12 +421,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <Trash2 size={16} />
             <span>Clear Business Details</span>
           </button>
-          <button type="button" onClick={() => handleSubmit()} className="btn btn-primary">
+          <button type="button" onClick={() => handleSubmit()} disabled={isSaving} className="btn btn-primary">
             {savedSuccess ? <Check size={18} /> : <Save size={18} />}
-            <span>{savedSuccess ? 'Settings Saved!' : 'Save Changes'}</span>
+            <span>{isSaving ? 'Saving...' : savedSuccess ? 'Settings Saved!' : isDirty ? 'Save Changes *' : 'Save Changes'}</span>
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div
+          style={{
+            padding: '0.85rem 1rem',
+            borderRadius: '8px',
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            color: '#ef4444',
+            fontSize: '0.85rem',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+          }}
+        >
+          <span>{saveError}</span>
+          <button
+            type="button"
+            onClick={() => setSaveError(null)}
+            style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', padding: '0.15rem' }}
+            aria-label="Dismiss error"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {/* Settings Navigation Sub-Tabs */}
       <div className="filter-tabs-scroll" style={{ borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
@@ -787,9 +848,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 value={formData.panNumber ?? (formData as any).pan ?? ''}
                 onChange={(e) => {
                   const val = e.target.value;
+                  setIsDirty(true);
+                  setSaveError(null);
+                  setSavedSuccess(false);
                   setFormData((prev) => ({ ...prev, panNumber: val, pan: val } as any));
                 }}
-                onClear={() => setFormData((prev) => ({ ...prev, panNumber: '', pan: '' } as any))}
+                onClear={() => {
+                  setIsDirty(true);
+                  setSaveError(null);
+                  setSavedSuccess(false);
+                  setFormData((prev) => ({ ...prev, panNumber: '', pan: '' } as any));
+                }}
                 className="form-input font-mono"
                 placeholder="AAACH9042K"
               />
@@ -827,11 +896,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleSubmit()}
+                disabled={isSaving}
                 className="btn btn-primary btn-sm"
                 style={{ padding: '0.4rem 0.85rem' }}
               >
                 {savedSuccess ? <Check size={15} /> : <Save size={15} />}
-                <span>{savedSuccess ? 'Design Saved!' : 'Save PDF Design'}</span>
+                <span>{isSaving ? 'Saving...' : savedSuccess ? 'Design Saved!' : 'Save PDF Design'}</span>
               </button>
             </div>
 
@@ -1692,7 +1762,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="form-group">
               <label className="form-label">Account Holder Name</label>
-              <CI type="text" value={formData.accountName} onChange={(e) => handleChange('accountName', e.target.value)} onClear={() => handleChange('accountName', '')} className="form-input" placeholder="Account Holder Name" />
+              <CI
+                type="text"
+                value={formData.accountName || (formData as any).accountHolderName || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setIsDirty(true);
+                  setSaveError(null);
+                  setSavedSuccess(false);
+                  setFormData((prev) => ({ ...prev, accountName: val, accountHolderName: val } as any));
+                }}
+                onClear={() => {
+                  setIsDirty(true);
+                  setSaveError(null);
+                  setSavedSuccess(false);
+                  setFormData((prev) => ({ ...prev, accountName: '', accountHolderName: '' } as any));
+                }}
+                className="form-input"
+                placeholder="Account Holder Name"
+              />
             </div>
           </div>
 
@@ -1859,6 +1947,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
         )}
+
+        {/* Bottom Save Bar so users editing lower sections always have a Save button */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            padding: '1rem 1.25rem',
+            background: 'var(--bg-card)',
+            border: '1px solid var(--border-color)',
+            borderRadius: '10px',
+          }}
+        >
+          <div style={{ fontSize: '0.82rem', color: isDirty ? '#f59e0b' : 'var(--text-secondary)', fontWeight: 600 }}>
+            {isSaving
+              ? 'Saving changes to MongoDB...'
+              : savedSuccess
+              ? 'All settings changes have been saved.'
+              : isDirty
+              ? 'You have unsaved changes.'
+              : 'All settings are up to date.'}
+          </div>
+          <button type="submit" disabled={isSaving} className="btn btn-primary">
+            {savedSuccess ? <Check size={18} /> : <Save size={18} />}
+            <span>{isSaving ? 'Saving...' : savedSuccess ? 'Settings Saved!' : 'Save Changes'}</span>
+          </button>
+        </div>
       </form>
 
       {/* Category Create/Edit Modal */}
