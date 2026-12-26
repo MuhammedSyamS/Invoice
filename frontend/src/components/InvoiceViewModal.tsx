@@ -3,6 +3,7 @@ import type { Invoice, BusinessSettings, Payment, Category } from '../types/invo
 import { getCurrencySymbol, numberToWordsINR, formatAuditDateTime } from '../services/storageService';
 import { deriveInvoiceFinancials } from '../services/calculationEngine';
 import { getPdfTheme } from '../services/pdfThemeService';
+import { CompanySeal } from './CompanySeal';
 import {
   X,
   Printer,
@@ -58,6 +59,9 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
   const [showBankDetails, setShowBankDetails] = useState<boolean>(invoice.showBankDetails !== false);
   const [showAmountInWords, setShowAmountInWords] = useState<boolean>(invoice.showAmountInWords !== false);
   const [showSignatory, setShowSignatory] = useState<boolean>(invoice.showSignatory !== false);
+  const [showSeal, setShowSeal] = useState<boolean>(
+    invoice.showSeal !== undefined ? invoice.showSeal : settings.showSeal !== false
+  );
   const [showContactFooter, setShowContactFooter] = useState<boolean>(invoice.showContactFooter !== false);
   const [showPaymentHistory, setShowPaymentHistory] = useState<boolean>(invoice.showPaymentHistory !== false);
   const [showPdfOptionsDrawer, setShowPdfOptionsDrawer] = useState<boolean>(false);
@@ -398,6 +402,7 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
                 { label: 'Bank Details', active: showBankDetails, toggle: () => setShowBankDetails(!showBankDetails) },
                 { label: 'Amount in Words', active: showAmountInWords, toggle: () => setShowAmountInWords(!showAmountInWords) },
                 { label: 'Signatory', active: showSignatory, toggle: () => setShowSignatory(!showSignatory) },
+                { label: 'Company Seal', active: showSeal, toggle: () => setShowSeal(!showSeal) },
                 { label: 'Contact Footer', active: showContactFooter, toggle: () => setShowContactFooter(!showContactFooter) },
                 { label: 'Payment History Table', active: showPaymentHistory, toggle: () => setShowPaymentHistory(!showPaymentHistory) },
               ].map((pill, idx) => (
@@ -853,16 +858,32 @@ export const InvoiceViewModal: React.FC<InvoiceViewModalProps> = ({
               )}
             </div>
 
-            {/* Bottom Footer Section: Authorised Signatory Above, Solid Black Line, Contact Line Under It */}
-            {((pdfTheme.showSignatory && hasSignatory) || hasFooterContact) && (
+            {/* Bottom Footer Section: Official Seal & Authorised Signatory Above, Solid Black Line, Contact Line Under It */}
+            {((pdfTheme.showSignatory && hasSignatory) || showSeal || hasFooterContact) && (
               <div style={{ marginTop: '2.5rem', display: 'flex', flexDirection: 'column' }}>
-                {pdfTheme.showSignatory && hasSignatory && (
+                {((pdfTheme.showSignatory && hasSignatory) || showSeal) && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.35rem' }}>
-                    <div style={{ textAlign: 'center', minWidth: '190px' }}>
-                      <div style={{ borderBottom: '1.5px solid #09090b', marginBottom: '0.35rem', width: '100%', height: '24px' }} />
-                      <div style={{ textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 800, fontSize: '0.725rem', color: '#09090b' }}>
-                        {signatoryTitle}
-                      </div>
+                    <div style={{ textAlign: 'center', minWidth: '190px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      {showSeal && (
+                        <div style={{ marginBottom: '-10px' }}>
+                          <CompanySeal
+                            companyName={companyName || settings.companyName || 'HIGHPHAUS'}
+                            sealUrl={pdfTheme.sealUrl}
+                            sealColor={pdfTheme.sealColor}
+                            sealText={pdfTheme.sealText}
+                            sealSubtext={pdfTheme.sealSubtext}
+                            size={96}
+                          />
+                        </div>
+                      )}
+                      {pdfTheme.showSignatory && hasSignatory && (
+                        <>
+                          <div style={{ borderBottom: '1.5px solid #09090b', marginBottom: '0.35rem', width: '100%', height: showSeal ? '6px' : '24px' }} />
+                          <div style={{ textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 800, fontSize: '0.725rem', color: '#09090b' }}>
+                            {signatoryTitle}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}

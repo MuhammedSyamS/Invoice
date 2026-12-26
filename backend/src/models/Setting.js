@@ -38,6 +38,12 @@ const settingSchema = new mongoose.Schema(
     pdfSignatoryTitle: { type: String, default: 'AUTHORISED SIGNATORY' },
     pdfFooterSeparator: { type: String, default: '|' },
     pdfFooterDisclaimer: { type: String, default: '' },
+    // Company Seal / Official Stamp (additive, optional)
+    showSeal: { type: Boolean, default: true },
+    sealUrl: { type: String, default: '' },
+    sealColor: { type: String, default: '#1e3a8a' },
+    sealText: { type: String, default: 'OFFICIAL' },
+    sealSubtext: { type: String, default: 'AUTHORISED SEAL' },
   },
   { timestamps: true, strict: false }
 );

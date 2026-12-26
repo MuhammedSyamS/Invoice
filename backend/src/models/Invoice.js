@@ -98,6 +98,7 @@ const invoiceSchema = new mongoose.Schema(
     showBankDetails: { type: Boolean, default: true },
     showAmountInWords: { type: Boolean, default: true },
     showSignatory: { type: Boolean, default: true },
+    showSeal: { type: Boolean },
     showContactFooter: { type: Boolean, default: true },
     showPaymentHistory: { type: Boolean, default: true },
     lastModifiedBy: { type: String },

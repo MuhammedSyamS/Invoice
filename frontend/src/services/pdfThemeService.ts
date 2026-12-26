@@ -11,6 +11,11 @@ export interface PdfThemeStyles {
   showAmountInWords: boolean;
   showSignatory: boolean;
   signatoryTitle: string;
+  showSeal: boolean;
+  sealUrl: string;
+  sealColor: string;
+  sealText: string;
+  sealSubtext: string;
   footerSeparator: string;
   footerDisclaimer: string;
 }
@@ -86,6 +91,11 @@ export const getPdfTheme = (settings?: Partial<BusinessSettings>): PdfThemeStyle
     showAmountInWords: settings?.pdfShowAmountInWords !== false,
     showSignatory: settings?.pdfShowSignatory !== false,
     signatoryTitle: settings?.pdfSignatoryTitle?.trim() || 'AUTHORISED SIGNATORY',
+    showSeal: settings?.showSeal !== false,
+    sealUrl: settings?.sealUrl || '',
+    sealColor: settings?.sealColor || '#1e3a8a',
+    sealText: settings?.sealText?.trim() || 'OFFICIAL',
+    sealSubtext: settings?.sealSubtext?.trim() || 'AUTHORISED SEAL',
     footerSeparator: settings?.pdfFooterSeparator || '|',
     footerDisclaimer: settings?.pdfFooterDisclaimer?.trim() || '',
   };

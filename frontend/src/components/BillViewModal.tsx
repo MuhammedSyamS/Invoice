@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import { CompanySeal } from './CompanySeal';
 
 interface BillViewModalProps {
   bill: Bill;
@@ -373,12 +374,28 @@ export const BillViewModal: React.FC<BillViewModalProps> = ({
                     <div>Thank you for your business!</div>
                     <div>{settings.website}</div>
                   </div>
-                  {hasSig && (
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ borderBottom: '1px solid #09090b', width: '150px', marginBottom: '0.25rem' }} />
-                      <div style={{ fontWeight: 700, color: '#09090b', textTransform: 'uppercase', fontSize: '0.7rem' }}>
-                        {sig}
-                      </div>
+                  {(hasSig || settings.showSeal !== false) && (
+                    <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      {settings.showSeal !== false && (
+                        <div style={{ marginBottom: '-8px' }}>
+                          <CompanySeal
+                            companyName={settings.companyName || 'HIGHPHAUS'}
+                            sealUrl={settings.sealUrl}
+                            sealColor={settings.sealColor || '#1e3a8a'}
+                            sealText={settings.sealText || 'OFFICIAL'}
+                            sealSubtext={settings.sealSubtext || 'AUTHORISED SEAL'}
+                            size={82}
+                          />
+                        </div>
+                      )}
+                      {hasSig && (
+                        <>
+                          <div style={{ borderBottom: '1px solid #09090b', width: '150px', marginBottom: '0.25rem' }} />
+                          <div style={{ fontWeight: 700, color: '#09090b', textTransform: 'uppercase', fontSize: '0.7rem' }}>
+                            {sig}
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
                 </div>

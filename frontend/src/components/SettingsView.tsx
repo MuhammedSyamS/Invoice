@@ -42,6 +42,7 @@ import {
 import { apiService } from '../services/apiService';
 import { CI, CT } from './ClearableInput';
 import { getPdfTheme, BALANCE_THEMES, PRIMARY_COLOR_PRESETS, FONT_PRESETS } from '../services/pdfThemeService';
+import { CompanySeal, SEAL_COLOR_PRESETS } from './CompanySeal';
 
 interface SettingsViewProps {
   settings: BusinessSettings;
@@ -90,6 +91,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'all' | 'financials' | 'profile' | 'pdf-design' | 'categories' | 'expense-categories' | 'banking' | 'taxes' | 'danger'
   >('all');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const sealInputRef = useRef<HTMLInputElement>(null);
 
   // Two-Step Destruction Approval Request State
   const [isApprovalModalOpen, setIsApprovalModalOpen] = useState(false);
@@ -384,6 +386,39 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ...prev,
       logoUrl: '',
       showLogo: true,
+    }));
+  };
+
+  const handleSealUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      alert('Seal image file size must be less than 2MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      setIsDirty(true);
+      setSaveError(null);
+      setSavedSuccess(false);
+      setFormData((prev) => ({
+        ...prev,
+        sealUrl: dataUrl,
+        showSeal: true,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUseBuiltInSeal = () => {
+    setIsDirty(true);
+    setSaveError(null);
+    setSavedSuccess(false);
+    setFormData((prev) => ({
+      ...prev,
+      sealUrl: '',
+      showSeal: true,
     }));
   };
 
@@ -1125,6 +1160,179 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                 </div>
 
+                {/* 6. Official Company Seal / Stamp Studio */}
+                <div
+                  style={{
+                    borderTop: '1px solid var(--border-color)',
+                    paddingTop: '1.1rem',
+                    marginTop: '0.25rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.85rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div>
+                      <div className="form-label" style={{ fontWeight: 800, marginBottom: '0.15rem' }}>
+                        Official Company Seal / Stamp
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                        Appears above the Authorised Signatory line on invoices, PDFs, and bills.
+                      </div>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', color: 'var(--text-primary)' }}>
+                      <input
+                        type="checkbox"
+                        checked={formData.showSeal !== false}
+                        onChange={(e) => handleChange('showSeal', e.target.checked)}
+                        style={{ width: '16px', height: '16px', accentColor: 'var(--primary-color)' }}
+                      />
+                      <span>Show Seal on PDFs</span>
+                    </label>
+                  </div>
+
+                  {/* Seal Live Preview + Upload Controls */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '1rem',
+                      padding: '1rem',
+                      background: '#ffffff',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                      {formData.showSeal === false ? (
+                        <div style={{ width: '92px', height: '92px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', border: '2px dashed #d4d4d8', color: '#71717a', fontSize: '0.7rem', fontWeight: 700, textAlign: 'center', padding: '0.5rem' }}>
+                          Seal Hidden
+                        </div>
+                      ) : (
+                        <CompanySeal
+                          companyName={formData.companyName || 'HIGHPHAUS'}
+                          sealUrl={formData.sealUrl}
+                          sealColor={formData.sealColor || '#1e3a8a'}
+                          sealText={formData.sealText || 'OFFICIAL'}
+                          sealSubtext={formData.sealSubtext || 'AUTHORISED SEAL'}
+                          size={96}
+                        />
+                      )}
+                      <div>
+                        <div style={{ fontWeight: 800, color: '#09090b', fontSize: '0.88rem' }}>
+                          {formData.sealUrl ? 'Custom Uploaded Seal' : 'Built-in Digital Company Seal'}
+                        </div>
+                        <div style={{ fontSize: '0.74rem', color: '#52525b', marginTop: '0.15rem', maxWidth: '210px' }}>
+                          {formData.sealUrl
+                            ? 'Using your uploaded transparent PNG/SVG stamp image.'
+                            : 'Auto-generated from your company name — or upload your own PNG stamp.'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                      <input
+                        type="file"
+                        ref={sealInputRef}
+                        onChange={handleSealUpload}
+                        accept="image/png, image/jpeg, image/webp, image/svg+xml"
+                        style={{ display: 'none' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => sealInputRef.current?.click()}
+                        className="btn btn-secondary btn-sm"
+                      >
+                        <Upload size={13} />
+                        <span>Upload Seal Image</span>
+                      </button>
+                      {formData.sealUrl && (
+                        <button
+                          type="button"
+                          onClick={handleUseBuiltInSeal}
+                          className="btn btn-secondary btn-sm"
+                          style={{ color: '#ef4444' }}
+                        >
+                          <Trash2 size={13} />
+                          <span>Use Built-in Seal</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Built-in Seal Customization */}
+                  {!formData.sealUrl && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                      <div>
+                        <label className="form-label" style={{ fontSize: '0.78rem' }}>Stamp Ink Color</label>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          {SEAL_COLOR_PRESETS.map((preset) => {
+                            const active = (formData.sealColor || '#1e3a8a').toLowerCase() === preset.value.toLowerCase();
+                            return (
+                              <button
+                                key={preset.value}
+                                type="button"
+                                onClick={() => handleChange('sealColor', preset.value)}
+                                title={preset.label}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  padding: '0.28rem 0.6rem',
+                                  borderRadius: '999px',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  border: active ? `2px solid ${preset.value}` : '1px solid var(--border-color)',
+                                  background: active ? 'var(--bg-card-light)' : 'var(--bg-input)',
+                                  color: 'var(--text-primary)',
+                                }}
+                              >
+                                <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: preset.value, display: 'inline-block' }} />
+                                <span>{preset.label}</span>
+                              </button>
+                            );
+                          })}
+                          <input
+                            type="color"
+                            value={formData.sealColor || '#1e3a8a'}
+                            onChange={(e) => handleChange('sealColor', e.target.value)}
+                            title="Custom stamp ink color"
+                            style={{ width: '32px', height: '28px', padding: 0, border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid-2">
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem' }}>Center Stamp Text</label>
+                          <CI
+                            type="text"
+                            value={formData.sealText ?? 'OFFICIAL'}
+                            onChange={(e) => handleChange('sealText', e.target.value)}
+                            onClear={() => handleChange('sealText', '')}
+                            className="form-input"
+                            placeholder="OFFICIAL"
+                          />
+                        </div>
+                        <div className="form-group" style={{ marginBottom: 0 }}>
+                          <label className="form-label" style={{ fontSize: '0.78rem' }}>Bottom Arc Label</label>
+                          <CI
+                            type="text"
+                            value={formData.sealSubtext ?? 'AUTHORISED SEAL'}
+                            onChange={(e) => handleChange('sealSubtext', e.target.value)}
+                            onClear={() => handleChange('sealSubtext', '')}
+                            className="form-input"
+                            placeholder="AUTHORISED SEAL"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
               </div>
 
               {/* Right Column: Real-Time Interactive Live PDF Preview */}
@@ -1297,14 +1505,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         </div>
                       )}
 
-                      {/* Signatory */}
-                      {previewTheme.showSignatory && (
+                      {/* Signatory & Company Seal */}
+                      {(previewTheme.showSignatory || previewTheme.showSeal) && (
                         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem', marginBottom: '0.5rem' }}>
-                          <div style={{ textAlign: 'center', minWidth: '120px' }}>
-                            <div style={{ borderBottom: '1px solid #09090b', marginBottom: '0.2rem', width: '100%', height: '14px' }} />
-                            <div style={{ fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.04em' }}>
-                              {previewTheme.signatoryTitle}
-                            </div>
+                          <div style={{ textAlign: 'center', minWidth: '120px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                            {previewTheme.showSeal && (
+                              <div style={{ marginBottom: '-8px' }}>
+                                <CompanySeal
+                                  companyName={formData.companyName || 'HIGHPHAUS'}
+                                  sealUrl={previewTheme.sealUrl}
+                                  sealColor={previewTheme.sealColor}
+                                  sealText={previewTheme.sealText}
+                                  sealSubtext={previewTheme.sealSubtext}
+                                  size={58}
+                                />
+                              </div>
+                            )}
+                            {previewTheme.showSignatory && (
+                              <>
+                                <div style={{ borderBottom: '1px solid #09090b', marginBottom: '0.2rem', width: '100%', height: previewTheme.showSeal ? '4px' : '14px' }} />
+                                <div style={{ fontSize: '0.55rem', fontWeight: 800, letterSpacing: '0.04em' }}>
+                                  {previewTheme.signatoryTitle}
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
                       )}

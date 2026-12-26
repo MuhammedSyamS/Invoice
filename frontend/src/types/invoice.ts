@@ -192,6 +192,7 @@ export interface Invoice {
   showBankDetails?: boolean;
   showAmountInWords?: boolean;
   showSignatory?: boolean;
+  showSeal?: boolean;
   showContactFooter?: boolean;
   showPaymentHistory?: boolean;
 
@@ -470,4 +471,10 @@ export interface BusinessSettings {
   pdfSignatoryTitle?: string;
   pdfFooterSeparator?: string;
   pdfFooterDisclaimer?: string;
+  // Company Seal / Official Stamp
+  showSeal?: boolean;
+  sealUrl?: string;
+  sealColor?: string;
+  sealText?: string;
+  sealSubtext?: string;
 }

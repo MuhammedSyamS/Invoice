@@ -196,6 +196,11 @@ export const DEFAULT_SETTINGS: BusinessSettings = {
   pdfSignatoryTitle: 'AUTHORISED SIGNATORY',
   pdfFooterSeparator: '|',
   pdfFooterDisclaimer: '',
+  showSeal: true,
+  sealUrl: '',
+  sealColor: '#1e3a8a',
+  sealText: 'OFFICIAL',
+  sealSubtext: 'AUTHORISED SEAL',
 };
 
 export const BLANK_SETTINGS: BusinessSettings = {
@@ -234,6 +239,11 @@ export const BLANK_SETTINGS: BusinessSettings = {
   pdfSignatoryTitle: 'AUTHORISED SIGNATORY',
   pdfFooterSeparator: '|',
   pdfFooterDisclaimer: '',
+  showSeal: true,
+  sealUrl: '',
+  sealColor: '#1e3a8a',
+  sealText: 'OFFICIAL',
+  sealSubtext: 'AUTHORISED SEAL',
 };
 
 // ----------------------------------------------------------------------------

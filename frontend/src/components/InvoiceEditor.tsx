@@ -3,6 +3,7 @@ import type { Invoice, Client, LineItem, BusinessSettings, InvoiceStatus, Produc
 import { DEFAULT_CURRENCIES, getCurrencySymbol, generateNextInvoiceNumber, numberToWordsINR } from '../services/storageService';
 import { calculateDocumentFinancials } from '../services/calculationEngine';
 import { getPdfTheme } from '../services/pdfThemeService';
+import { CompanySeal } from './CompanySeal';
 import {
   Plus,
   Trash2,
@@ -377,6 +378,9 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
   );
   const [showSignatory, setShowSignatory] = useState<boolean>(
     () => invoiceToEdit?.showSignatory !== undefined ? invoiceToEdit.showSignatory : (settings.pdfShowSignatory !== false)
+  );
+  const [showSeal, setShowSeal] = useState<boolean>(
+    () => invoiceToEdit?.showSeal !== undefined ? invoiceToEdit.showSeal : (settings.showSeal !== false)
   );
   const [showContactFooter, setShowContactFooter] = useState<boolean>(
     () => invoiceToEdit?.showContactFooter !== undefined ? invoiceToEdit.showContactFooter : true
@@ -825,6 +829,7 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
       showBankDetails,
       showAmountInWords,
       showSignatory,
+      showSeal,
       showContactFooter,
       showPaymentHistory,
     };
@@ -1985,6 +1990,29 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
                   <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
                     <button
                       type="button"
+                      onClick={() => setShowSeal(!showSeal)}
+                      style={{
+                        border: '1px solid',
+                        borderRadius: '4px',
+                        padding: '2px 7px',
+                        fontSize: '0.675rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        lineHeight: '1.2',
+                        background: showSeal ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.1)',
+                        borderColor: showSeal ? 'rgba(16, 185, 129, 0.35)' : 'rgba(239, 68, 68, 0.3)',
+                        color: showSeal ? '#10b981' : '#ef4444',
+                      }}
+                      title={showSeal ? 'Official company seal shown on PDF' : 'Official company seal hidden on PDF'}
+                    >
+                      {showSeal ? <Eye size={11} /> : <EyeOff size={11} />}
+                      <span>{showSeal ? 'SEAL: ON' : 'SEAL: OFF'}</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setShowSignatory(!showSignatory)}
                       style={{
                         border: '1px solid',
@@ -2541,16 +2569,32 @@ export const InvoiceEditor: React.FC<InvoiceEditorProps> = ({
               </div>
             )}
 
-            {/* Bottom Footer Section: Authorised Signatory Above, Solid Black Line, Contact Line Under It */}
-            {((pdfTheme.showSignatory && hasSignatory) || hasFooterContact) && (
+            {/* Bottom Footer Section: Official Seal & Authorised Signatory Above, Solid Black Line, Contact Line Under It */}
+            {((pdfTheme.showSignatory && hasSignatory) || showSeal || hasFooterContact) && (
               <div style={{ marginTop: '2.5rem', display: 'flex', flexDirection: 'column' }}>
-                {pdfTheme.showSignatory && hasSignatory && (
+                {((pdfTheme.showSignatory && hasSignatory) || showSeal) && (
                   <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.35rem' }}>
-                    <div style={{ textAlign: 'center', minWidth: '190px' }}>
-                      <div style={{ borderBottom: '1.5px solid #09090b', marginBottom: '0.35rem', width: '100%', height: '24px' }} />
-                      <div style={{ textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 800, fontSize: '0.725rem', color: '#09090b' }}>
-                        {signatoryTitle || pdfTheme.signatoryTitle}
-                      </div>
+                    <div style={{ textAlign: 'center', minWidth: '190px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                      {showSeal && (
+                        <div style={{ marginBottom: '-10px' }}>
+                          <CompanySeal
+                            companyName={companyName || settings.companyName || 'HIGHPHAUS'}
+                            sealUrl={pdfTheme.sealUrl}
+                            sealColor={pdfTheme.sealColor}
+                            sealText={pdfTheme.sealText}
+                            sealSubtext={pdfTheme.sealSubtext}
+                            size={96}
+                          />
+                        </div>
+                      )}
+                      {pdfTheme.showSignatory && hasSignatory && (
+                        <>
+                          <div style={{ borderBottom: '1.5px solid #09090b', marginBottom: '0.35rem', width: '100%', height: showSeal ? '6px' : '24px' }} />
+                          <div style={{ textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 800, fontSize: '0.725rem', color: '#09090b' }}>
+                            {signatoryTitle || pdfTheme.signatoryTitle}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </div>
                 )}
