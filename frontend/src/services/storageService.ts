@@ -1294,8 +1294,12 @@ export const getStoredSettings = (): BusinessSettings => {
 };
 
 export const saveSettings = (settings: BusinessSettings): void => {
-  markStorageInitialized();
-  localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+  try {
+    markStorageInitialized();
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+  } catch (err) {
+    console.warn('[Storage] Could not cache settings locally:', err);
+  }
 };
 
 // ----------------------------------------------------------------------------

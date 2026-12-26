@@ -54,7 +54,7 @@ interface SettingsViewProps {
   onAddExpenseCategory?: (name: string) => void;
   onUpdateExpenseCategory?: (oldName: string, newName: string) => void;
   onDeleteExpenseCategory?: (name: string) => void;
-  onSaveSettings: (settings: BusinessSettings) => Promise<boolean> | boolean | void;
+  onSaveSettings: (settings: BusinessSettings) => Promise<boolean | string> | boolean | void;
   onCreateCategory?: (cat: Omit<Category, 'id' | 'createdAt' | 'updatedAt'>) => void;
   onUpdateCategory?: (cat: Category) => void;
   onArchiveCategory?: (catId: string) => void;
@@ -323,8 +323,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setIsSaving(true);
     setSaveError(null);
     try {
-      const ok = await onSaveSettings(formData);
-      if (ok !== false) {
+      const result = await onSaveSettings(formData);
+      if (typeof result === 'string') {
+        setSaveError(result);
+      } else if (result !== false) {
         setIsDirty(false);
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 3000);
@@ -500,7 +502,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         })}
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+      <form noValidate onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
         {/* Section: Financials & Receivables Overview ("Total Amount to Get") */}
         {(activeTab === 'all' || activeTab === 'financials') && (
           <div className="card" style={{ borderLeft: '4px solid var(--primary-color)' }}>

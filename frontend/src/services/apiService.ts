@@ -20,6 +20,11 @@ const getUrl = (endpoint: string) => {
   return API_BASE ? `${API_BASE}${cleanEndpoint}` : cleanEndpoint;
 };
 
+const sanitizeHeaderValue = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim();
+
 const getAuthHeaders = (): Record<string, string> => {
   try {
     // storageService.ts stores auth user under 'highphaus_auth_user_v11'
@@ -29,12 +34,17 @@ const getAuthHeaders = (): Record<string, string> => {
     if (raw) {
       const user = JSON.parse(raw);
       if (user && user.email) {
-        return {
-          'x-user-email': user.email,
-          'x-user-role': user.role || 'Admin',
-          'x-user-name': user.name || 'User',
-          Authorization: `Bearer ${user.email}`,
-        };
+        const email = sanitizeHeaderValue(user.email);
+        const role = sanitizeHeaderValue(user.role || 'Admin') || 'Admin';
+        const name = sanitizeHeaderValue(user.name || 'User') || 'User';
+        if (email) {
+          return {
+            'x-user-email': email,
+            'x-user-role': role,
+            'x-user-name': name,
+            Authorization: `Bearer ${email}`,
+          };
+        }
       }
     }
   } catch {
@@ -44,15 +54,18 @@ const getAuthHeaders = (): Record<string, string> => {
 };
 
 const safeFetch = async (endpoint: string, options?: RequestInit) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
   try {
     const authHeaders = getAuthHeaders();
     const res = await fetch(getUrl(endpoint), {
+      ...options,
+      signal: options?.signal || controller.signal,
       headers: {
         'Content-Type': 'application/json',
         ...authHeaders,
         ...options?.headers,
       },
-      ...options,
     });
 
     let data: any = null;
@@ -97,7 +110,12 @@ const safeFetch = async (endpoint: string, options?: RequestInit) => {
 
     return data || { success: true };
   } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      return { success: false, error: 'Request timed out after 20s. Please check your internet connection and try again.' };
+    }
     return { success: false, error: err?.message || 'Network connection failed' };
+  } finally {
+    clearTimeout(timeoutId);
   }
 };
 
@@ -337,9 +355,18 @@ export const apiService = {
   saveSettings: async (settings: BusinessSettings) => {
     const clean = stripMeta(settings);
     delete clean.id;
-    return safeFetch('/api/settings', {
+    const body = JSON.stringify(clean);
+    const putRes = await safeFetch('/api/settings', {
       method: 'PUT',
-      body: JSON.stringify(clean),
+      body,
+    });
+    if (putRes && putRes.success !== false) {
+      return putRes;
+    }
+    // Fallback to POST alias in case a proxy/network blocks HTTP PUT
+    return safeFetch('/api/settings', {
+      method: 'POST',
+      body,
     });
   },
 
