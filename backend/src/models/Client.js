@@ -10,6 +10,7 @@ const clientSchema = new mongoose.Schema(
     address: { type: String, default: '' },
     taxId: { type: String, default: '' },
     pan: { type: String, default: '' },
+    clientType: { type: String, default: '', index: true },
     notes: { type: String, default: '' },
   },
   { timestamps: true }

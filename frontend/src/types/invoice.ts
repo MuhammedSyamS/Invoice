@@ -63,6 +63,7 @@ export interface Client {
   createdAt: string;
   departmentId?: string;
   departmentName?: string;
+  clientType?: string;
   notes?: string;
 }
 
