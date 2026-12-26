@@ -162,7 +162,8 @@ router.post('/login', async (req, res, next) => {
     // Zero-downtime auto-upgrade: if this existing client account still has a legacy plain password,
     // hash it in MongoDB on successful login without disturbing any user data!
     if (!user.isPasswordHashed()) {
-      user.password = password; // pre-save hook will hash it with bcrypt
+      user.password = password;
+      user.markModified('password'); // Required because new value equals existing plaintext value
     }
 
     // Check approval status
